@@ -1,7 +1,8 @@
-# 构建输出与第三方 FetchContent 缓存
+# 构建输出、成品导出包与第三方 FetchContent 缓存
 build/
 cmake-build-*/
 out/
+Release/
 
 # macOS 系统文件
 .DS_Store
