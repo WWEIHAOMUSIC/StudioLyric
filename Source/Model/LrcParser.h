@@ -65,6 +65,7 @@ struct WordSpan
 struct LyricLine
 {
     double timeSeconds = 0.0;
+    double endSeconds = -1.0;      // 可选显式结束时间（SRT 字幕或空行休止符使用，<0 表示自动推算）
     juce::String text;
     std::vector<WordSpan> words;   // 非空时启用逐字精确扫色
     SingerGroup group = SingerGroup::None;
@@ -133,6 +134,15 @@ public:
 
     // 序列化为标准 UTF-8 LRC（无损保留逐字时间、段落、歌手分组与声乐批注）
     static juce::String serialize(const LrcDocument& doc);
+
+    // 序列化为标准 UTF-8 SubRip (.srt) 字幕格式
+    static juce::String serializeSrt(const LrcDocument& doc);
+
+    // 解析 SRT 时间码（如 00:01:12,340 或 00:01:12.340）
+    static bool parseSrtTimestamp(const juce::String& text, double& outSeconds);
+
+    // 格式化秒数为 SRT 时间码 hh:mm:ss,mmm
+    static juce::String formatSrtTimestamp(double seconds);
 
     // 解析单个时间戳字符串（支持 mm:ss.xx / mm:ss.xxx / mm:ss:xx / mm:ss）
     static bool parseTimestamp(const juce::String& text, double& outSeconds);

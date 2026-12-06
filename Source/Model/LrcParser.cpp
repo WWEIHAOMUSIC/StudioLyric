@@ -397,6 +397,70 @@ juce::String LrcParser::formatTimestamp(double seconds, bool threeDigitMillis)
     return juce::String(oss.str());
 }
 
+bool LrcParser::parseSrtTimestamp(const juce::String& rawText, double& outSeconds)
+{
+    const auto text = rawText.trim();
+    juce::StringArray colonParts;
+    colonParts.addTokens(text, ":", "");
+    if (colonParts.size() != 3)
+        return false;
+
+    const auto hourStr = colonParts[0].trim();
+    const auto minStr = colonParts[1].trim();
+    const auto secPart = colonParts[2].trim();
+
+    if (hourStr.isEmpty() || minStr.isEmpty() || secPart.isEmpty())
+        return false;
+    if (!hourStr.containsOnly("0123456789") || !minStr.containsOnly("0123456789"))
+        return false;
+
+    int sep = secPart.indexOfChar(',');
+    if (sep < 0)
+        sep = secPart.indexOfChar('.');
+
+    juce::String secStr = (sep >= 0) ? secPart.substring(0, sep).trim() : secPart;
+    juce::String msStr = (sep >= 0) ? secPart.substring(sep + 1).trim() : juce::String();
+
+    if (secStr.isEmpty() || !secStr.containsOnly("0123456789"))
+        return false;
+
+    double frac = 0.0;
+    if (msStr.isNotEmpty())
+    {
+        if (!msStr.containsOnly("0123456789"))
+            return false;
+        if (msStr.length() == 1)
+            frac = msStr.getIntValue() / 10.0;
+        else if (msStr.length() == 2)
+            frac = msStr.getIntValue() / 100.0;
+        else
+            frac = msStr.substring(0, 3).getIntValue() / 1000.0;
+    }
+
+    outSeconds = static_cast<double>(hourStr.getIntValue()) * 3600.0
+               + static_cast<double>(minStr.getIntValue()) * 60.0
+               + static_cast<double>(secStr.getIntValue())
+               + frac;
+    return outSeconds >= 0.0;
+}
+
+juce::String LrcParser::formatSrtTimestamp(double seconds)
+{
+    const double clamped = std::max(0.0, seconds);
+    const int64_t totalMs = static_cast<int64_t>(std::llround(clamped * 1000.0));
+    const int64_t hours = totalMs / 3600000;
+    const int64_t mins = (totalMs % 3600000) / 60000;
+    const int64_t secs = (totalMs % 60000) / 1000;
+    const int64_t ms = totalMs % 1000;
+
+    std::ostringstream oss;
+    oss << std::setfill('0') << std::setw(2) << hours << ":"
+        << std::setfill('0') << std::setw(2) << mins << ":"
+        << std::setfill('0') << std::setw(2) << secs << ","
+        << std::setfill('0') << std::setw(3) << ms;
+    return juce::String(oss.str());
+}
+
 void LrcParser::sortLines(std::vector<LyricLine>& lines)
 {
     std::stable_sort(lines.begin(), lines.end(), [](const LyricLine& a, const LyricLine& b) {
@@ -416,6 +480,61 @@ LrcDocument LrcParser::parse(const juce::String& lrcText, const juce::String& fi
 
     juce::StringArray rawLines;
     rawLines.addLines(lrcText);
+
+    // 自动识别标准 SubRip (.srt) 字幕格式（包含 "-->" 时间区间）
+    if (lrcText.contains("-->"))
+    {
+        for (int i = 0; i < rawLines.size(); ++i)
+        {
+            const auto arrowLine = rawLines[i].trim();
+            const int arrowPos = arrowLine.indexOf("-->");
+            if (arrowPos <= 0)
+                continue;
+
+            double startSec = 0.0;
+            double endSec = 0.0;
+            if (!parseSrtTimestamp(arrowLine.substring(0, arrowPos), startSec)
+                || !parseSrtTimestamp(arrowLine.substring(arrowPos + 3), endSec))
+            {
+                continue;
+            }
+
+            juce::StringArray textParts;
+            int j = i + 1;
+            while (j < rawLines.size())
+            {
+                const auto subLine = rawLines[j].trim();
+                if (subLine.isEmpty())
+                    break;
+                // 如果下一块缺失空行且直接遇到序号+时间轴，则提前结束本块
+                if (subLine.containsOnly("0123456789")
+                    && j + 1 < rawLines.size()
+                    && rawLines[j + 1].contains("-->"))
+                {
+                    break;
+                }
+                textParts.add(subLine);
+                ++j;
+            }
+
+            if (!textParts.isEmpty())
+            {
+                LyricLine entry;
+                entry.timeSeconds = startSec;
+                entry.endSeconds = std::max(startSec + 0.1, endSec);
+                entry.text = textParts.joinIntoString(" ").trim();
+                doc.lines.push_back(std::move(entry));
+            }
+            i = j;
+        }
+
+        if (!doc.lines.empty())
+        {
+            sortLines(doc.lines);
+            doc.detectedFormat = juce::String::fromUTF8("SRT 字幕");
+            return doc;
+        }
+    }
 
     for (const auto& rawLine : rawLines)
     {
@@ -600,6 +719,38 @@ juce::String LrcParser::serialize(const LrcDocument& doc)
     return output;
 }
 
+juce::String LrcParser::serializeSrt(const LrcDocument& doc)
+{
+    auto sortedLines = doc.lines;
+    sortLines(sortedLines);
+
+    juce::String output;
+    int index = 1;
+    for (size_t i = 0; i < sortedLines.size(); ++i)
+    {
+        const auto& line = sortedLines[i];
+        if (line.text.trim().isEmpty())
+            continue;
+
+        double endSec = line.endSeconds;
+        if (endSec <= line.timeSeconds)
+        {
+            if (line.hasWordTiming())
+                endSec = line.words.back().endSeconds;
+            else if (i + 1 < sortedLines.size())
+                endSec = std::min(sortedLines[i + 1].timeSeconds, line.timeSeconds + 5.0);
+            else
+                endSec = line.timeSeconds + estimateNaturalSingDuration(line.text);
+        }
+        endSec = std::max(line.timeSeconds + 0.2, endSec);
+
+        output << index++ << "\n"
+               << formatSrtTimestamp(line.timeSeconds) << " --> " << formatSrtTimestamp(endSec) << "\n"
+               << line.text << "\n\n";
+    }
+    return output;
+}
+
 LyricPlaybackState LrcParser::evaluatePlayback(const std::vector<LyricLine>& lines, double effectiveTimeSeconds)
 {
     LyricPlaybackState state;
@@ -671,7 +822,6 @@ LyricPlaybackState LrcParser::evaluatePlayback(const std::vector<LyricLine>& lin
     if (activeIdx + 1 < static_cast<int>(lines.size()))
     {
         const double nextRawTime = lines[static_cast<size_t>(activeIdx + 1)].timeSeconds;
-        const double rawGap = std::max(0.001, nextRawTime - lineStart);
 
         if (nextSingable >= 0)
         {
@@ -683,6 +833,8 @@ LyricPlaybackState LrcParser::evaluatePlayback(const std::vector<LyricLine>& lin
                 double sweepEnd = lineStart + std::max(0.5, std::min(singGap - 0.5, estimateNaturalSingDuration(activeLine.text)));
                 if (activeLine.hasWordTiming())
                     sweepEnd = std::clamp(activeLine.words.back().endSeconds, lineStart + 0.2, nextSingTime - 0.2);
+                else if (activeLine.endSeconds > lineStart)
+                    sweepEnd = std::clamp(activeLine.endSeconds, lineStart + 0.2, nextSingTime - 0.2);
 
                 state.currentLineEndSec = sweepEnd;
                 const double remainingToNext = std::max(0.0, nextSingTime - effectiveTimeSeconds);
@@ -699,14 +851,19 @@ LyricPlaybackState LrcParser::evaluatePlayback(const std::vector<LyricLine>& lin
             }
         }
 
-        state.currentLineEndSec = nextRawTime;
-        state.lineProgress = std::clamp((effectiveTimeSeconds - lineStart) / rawGap, 0.0, 1.0);
+        const double effectiveEnd = (activeLine.endSeconds > lineStart && activeLine.endSeconds < nextRawTime)
+            ? activeLine.endSeconds
+            : nextRawTime;
+        state.currentLineEndSec = effectiveEnd;
+        state.lineProgress = std::clamp((effectiveTimeSeconds - lineStart) / std::max(0.05, effectiveEnd - lineStart), 0.0, 1.0);
         return state;
     }
 
     double lastEnd = lineStart + estimateNaturalSingDuration(activeLine.text);
     if (activeLine.hasWordTiming())
         lastEnd = std::max(lineStart + 0.5, activeLine.words.back().endSeconds);
+    else if (activeLine.endSeconds > lineStart)
+        lastEnd = std::max(lineStart + 0.5, activeLine.endSeconds);
 
     state.currentLineEndSec = lastEnd;
     const double elapsed = effectiveTimeSeconds - lineStart;

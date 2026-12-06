@@ -13,6 +13,7 @@ StudioLyricAudioProcessorEditor::StudioLyricAudioProcessorEditor(StudioLyricAudi
       exportBtn(juce::String::fromUTF8("导出")),
       offsetResetBtn("0"),
       boothWindowBtn(juce::String::fromUTF8("副屏")),
+      remoteCastBtn(juce::String::fromUTF8("投屏")),
       mirrorQuickBtn(juce::String::fromUTF8("镜像")),
       appearanceToggleBtn(juce::String::fromUTF8("外观")),
       cleanModeBtn(juce::String::fromUTF8("纯净")),
@@ -65,9 +66,9 @@ StudioLyricAudioProcessorEditor::StudioLyricAudioProcessorEditor(StudioLyricAudi
     singModeBtn.onClick = [this] { setViewMode(ViewMode::Karaoke); };
     editModeBtn.onClick = [this] { setViewMode(ViewMode::Edit); };
 
-    importBtn.setTooltip(juce::String::fromUTF8("导入 .lrc / .yrc 歌词文件"));
+    importBtn.setTooltip(juce::String::fromUTF8("导入 .lrc / .yrc / .srt 歌词文件"));
     importBtn.onClick = [this] { openImportDialog(); };
-    exportBtn.setTooltip(juce::String::fromUTF8("导出保存为 .lrc 文件"));
+    exportBtn.setTooltip(juce::String::fromUTF8("导出保存为 .lrc 或 .srt 文件"));
     exportBtn.onClick = [this] { openExportDialog(); };
 
     offsetLabel.setText(juce::String::fromUTF8("提前:"), juce::dontSendNotification);
@@ -91,6 +92,9 @@ StudioLyricAudioProcessorEditor::StudioLyricAudioProcessorEditor(StudioLyricAudi
     boothWindowBtn.setTooltip(juce::String::fromUTF8("弹出独立录音间纯歌词副屏（可拖至第二显示器全屏）"));
     boothWindowBtn.onClick = [this] { toggleBoothWindow(); };
 
+    remoteCastBtn.setTooltip(juce::String::fromUTF8("开启局域网扫码无线投屏（iPad / 手机浏览器免装 App 60fps 同步看词）"));
+    remoteCastBtn.onClick = [this] { openRemoteCastPopup(); };
+
     mirrorQuickBtn.setTooltip(juce::String::fromUTF8("水平镜像翻转（适配物理分光玻璃提词器）"));
     mirrorQuickBtn.onClick = [this] { toggleMirrorQuick(); };
 
@@ -110,6 +114,7 @@ StudioLyricAudioProcessorEditor::StudioLyricAudioProcessorEditor(StudioLyricAudi
     addAndMakeVisible(offsetSlider);
     addAndMakeVisible(offsetResetBtn);
     addAndMakeVisible(boothWindowBtn);
+    addAndMakeVisible(remoteCastBtn);
     addAndMakeVisible(mirrorQuickBtn);
     addAndMakeVisible(appearanceToggleBtn);
     addAndMakeVisible(cleanModeBtn);
@@ -278,6 +283,7 @@ void StudioLyricAudioProcessorEditor::setCleanMode(bool enable)
     offsetSlider.setVisible(showChrome);
     offsetResetBtn.setVisible(showChrome);
     boothWindowBtn.setVisible(showChrome);
+    remoteCastBtn.setVisible(showChrome);
     mirrorQuickBtn.setVisible(showChrome);
     appearanceToggleBtn.setVisible(showChrome);
     cleanModeBtn.setVisible(showChrome);
@@ -339,12 +345,43 @@ void StudioLyricAudioProcessorEditor::toggleBoothWindow()
     showToast(juce::String::fromUTF8("已弹出录音间纯歌词副屏（可拖到第二显示器双击全屏）"));
 }
 
+void StudioLyricAudioProcessorEditor::openRemoteCastPopup()
+{
+    auto popup = std::make_unique<studiolyric::RemoteCastPopup>(
+        audioProcessor.getRemoteSyncServer(),
+        [safeThis = juce::Component::SafePointer<StudioLyricAudioProcessorEditor>(this)] {
+            if (safeThis != nullptr)
+                safeThis->updateRemoteCastButtonVisual();
+        });
+    juce::CallOutBox::launchAsynchronously(std::move(popup), remoteCastBtn.getScreenBounds(), nullptr);
+    updateRemoteCastButtonVisual();
+}
+
+void StudioLyricAudioProcessorEditor::updateRemoteCastButtonVisual()
+{
+    auto& server = audioProcessor.getRemoteSyncServer();
+    const bool isOn = server.isRunning();
+    remoteCastBtn.setToggleState(isOn, juce::dontSendNotification);
+
+    if (isOn)
+    {
+        const int clients = server.getConnectedClientCount();
+        remoteCastBtn.setButtonText(clients > 0
+                                        ? (juce::String::fromUTF8("投屏(") + juce::String(clients) + ")")
+                                        : juce::String::fromUTF8("投屏●"));
+    }
+    else
+    {
+        remoteCastBtn.setButtonText(juce::String::fromUTF8("投屏"));
+    }
+}
+
 void StudioLyricAudioProcessorEditor::openImportDialog()
 {
     activeFileChooser = std::make_unique<juce::FileChooser>(
-        juce::String::fromUTF8("选择歌词文件（支持 LRC / 逐字 LRC / YRC）"),
+        juce::String::fromUTF8("选择歌词文件（支持 LRC / 逐字 LRC / YRC / SRT）"),
         juce::File::getSpecialLocation(juce::File::userDesktopDirectory),
-        "*.lrc;*.yrc;*.txt");
+        "*.lrc;*.yrc;*.srt;*.txt");
 
     constexpr auto flags = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles;
     activeFileChooser->launchAsync(flags, [this](const juce::FileChooser& chooser) {
@@ -374,9 +411,9 @@ void StudioLyricAudioProcessorEditor::openExportDialog()
     const auto defaultFile = juce::File::getSpecialLocation(juce::File::userDesktopDirectory).getChildFile(defaultName);
 
     activeFileChooser = std::make_unique<juce::FileChooser>(
-        juce::String::fromUTF8("导出保存为 .lrc 文件"),
+        juce::String::fromUTF8("导出保存为 .lrc 或 .srt 文件"),
         defaultFile,
-        "*.lrc");
+        "*.lrc;*.srt");
 
     constexpr auto flags = juce::FileBrowserComponent::saveMode
                          | juce::FileBrowserComponent::canSelectFiles
@@ -387,7 +424,7 @@ void StudioLyricAudioProcessorEditor::openExportDialog()
         if (file == juce::File())
             return;
 
-        if (!file.hasFileExtension(".lrc"))
+        if (!file.hasFileExtension(".lrc") && !file.hasFileExtension(".srt"))
             file = file.withFileExtension(".lrc");
 
         juce::String err;
@@ -492,6 +529,12 @@ void StudioLyricAudioProcessorEditor::timerCallback()
     if (boothWindow != nullptr)
         boothWindow->updatePlayback(ctx);
 
+    if (audioProcessor.getRemoteSyncServer().isRunning())
+    {
+        audioProcessor.getRemoteSyncServer().updateLiveState(ctx);
+        updateRemoteCastButtonVisual();
+    }
+
     if (currentMode == ViewMode::Edit)
     {
         const auto eval = studiolyric::LrcParser::evaluatePlayback(cachedDoc.lines, effectiveTimeSec);
@@ -548,7 +591,7 @@ void StudioLyricAudioProcessorEditor::paintOverChildren(juce::Graphics& g)
         g.drawRoundedRectangle(box, 16.0f, 3.0f);
 
         g.setFont(studiolyric::makeStudioFont(25.0f, true));
-        g.drawText(juce::String::fromUTF8("松开鼠标导入 .lrc / .yrc 歌词文件"), box, juce::Justification::centred, false);
+        g.drawText(juce::String::fromUTF8("松开鼠标导入 .lrc / .yrc / .srt 歌词文件"), box, juce::Justification::centred, false);
     }
 
     if (toastMessage.isNotEmpty())
@@ -593,14 +636,16 @@ void StudioLyricAudioProcessorEditor::resized()
         topBar.removeFromLeft(4);
         exportBtn.setBounds(topBar.removeFromLeft(54));
 
-        // 右侧：副屏 + 镜像 + 外观 + 纯净
-        cleanModeBtn.setBounds(topBar.removeFromRight(54));
+        // 右侧：副屏 + 投屏 + 镜像 + 外观 + 纯净
+        cleanModeBtn.setBounds(topBar.removeFromRight(50));
         topBar.removeFromRight(4);
-        appearanceToggleBtn.setBounds(topBar.removeFromRight(54));
+        appearanceToggleBtn.setBounds(topBar.removeFromRight(50));
         topBar.removeFromRight(4);
-        mirrorQuickBtn.setBounds(topBar.removeFromRight(54));
+        mirrorQuickBtn.setBounds(topBar.removeFromRight(50));
         topBar.removeFromRight(4);
-        boothWindowBtn.setBounds(topBar.removeFromRight(54));
+        remoteCastBtn.setBounds(topBar.removeFromRight(62));
+        topBar.removeFromRight(4);
+        boothWindowBtn.setBounds(topBar.removeFromRight(50));
         topBar.removeFromRight(8);
 
         // 中间：提前量微调 (-2000 ~ +2000 ms)
@@ -705,7 +750,10 @@ bool StudioLyricAudioProcessorEditor::isInterestedInFileDrag(const juce::StringA
 {
     for (const auto& f : files)
     {
-        if (f.endsWithIgnoreCase(".lrc") || f.endsWithIgnoreCase(".yrc") || f.endsWithIgnoreCase(".txt"))
+        if (f.endsWithIgnoreCase(".lrc")
+            || f.endsWithIgnoreCase(".yrc")
+            || f.endsWithIgnoreCase(".srt")
+            || f.endsWithIgnoreCase(".txt"))
             return true;
     }
     return false;
@@ -731,7 +779,10 @@ void StudioLyricAudioProcessorEditor::filesDropped(const juce::StringArray& file
     {
         const juce::File file(path);
         if (file.existsAsFile()
-            && (file.hasFileExtension(".lrc") || file.hasFileExtension(".yrc") || file.hasFileExtension(".txt")))
+            && (file.hasFileExtension(".lrc")
+                || file.hasFileExtension(".yrc")
+                || file.hasFileExtension(".srt")
+                || file.hasFileExtension(".txt")))
         {
             juce::String err;
             if (audioProcessor.loadLrcFromFile(file, err))

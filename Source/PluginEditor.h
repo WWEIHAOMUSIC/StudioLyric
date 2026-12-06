@@ -9,6 +9,7 @@
 #include "UI/AppearancePanel.h"
 #include "UI/SidebarPanel.h"
 #include "UI/BoothWindow.h"
+#include "UI/RemoteCastPopup.h"
 
 class StudioLyricAudioProcessorEditor final : public juce::AudioProcessorEditor,
                                               public juce::FileDragAndDropTarget,
@@ -45,6 +46,8 @@ private:
     void toggleAppearancePanel();
     void toggleMirrorQuick();
     void toggleBoothWindow();
+    void openRemoteCastPopup();
+    void updateRemoteCastButtonVisual();
     void openImportDialog();
     void openExportDialog();
     void showToast(const juce::String& message, bool isError = false);
@@ -83,6 +86,7 @@ private:
     juce::Slider offsetSlider;
     juce::TextButton offsetResetBtn;
     juce::TextButton boothWindowBtn;
+    juce::TextButton remoteCastBtn;
     juce::TextButton mirrorQuickBtn;
     juce::TextButton appearanceToggleBtn;
     juce::TextButton cleanModeBtn;

@@ -9,6 +9,27 @@ StudioLyricAudioProcessor::StudioLyricAudioProcessor()
 {
     offsetMsRawParam = apvts.getRawParameterValue(kOffsetParamId);
     setLatencySamples(0);
+
+    remoteSyncServer.setHostContextProvider([this](studiolyric::KaraokeRenderContext& outCtx) {
+        const auto snap = getTransportSnapshot();
+        if (!snap.hasHostPosition)
+            return false;
+
+        const float offMs = getOffsetMs();
+        outCtx.effectiveTimeSec = std::max(0.0, snap.timeSeconds + static_cast<double>(offMs) / 1000.0);
+        outCtx.isPlaying = snap.isPlaying;
+        outCtx.isRecording = snap.isRecording;
+        outCtx.hasHostSync = true;
+        outCtx.hasBeatInfo = snap.hasBeatInfo;
+        outCtx.bpm = snap.bpm;
+        outCtx.ppqPosition = snap.ppqPosition;
+        outCtx.ppqBarStart = snap.ppqBarStart;
+        outCtx.barNumber = snap.barNumber;
+        outCtx.timeSigNum = snap.timeSigNumerator;
+        outCtx.timeSigDen = snap.timeSigDenominator;
+        outCtx.offsetMs = offMs;
+        return true;
+    });
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout StudioLyricAudioProcessor::createParameterLayout()
@@ -143,6 +164,7 @@ void StudioLyricAudioProcessor::setLrcDocument(studiolyric::LrcDocument newDoc)
     {
         const juce::ScopedLock lock(stateLock);
         lrcDocument = std::move(newDoc);
+        remoteSyncServer.updateDocumentAndAppearance(lrcDocument, appearanceSettings);
     }
     dataRevision.fetch_add(1, std::memory_order_release);
     updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
@@ -168,7 +190,7 @@ bool StudioLyricAudioProcessor::loadLrcFromFile(const juce::File& file, juce::St
 
     if (parsed.lines.empty())
     {
-        errorOut = juce::String::fromUTF8("未解析到带时间戳的歌词行（支持标准 LRC、逐字增强 LRC 及 YRC 格式）。");
+        errorOut = juce::String::fromUTF8("未解析到带时间戳的歌词行（支持标准 LRC、逐字增强 LRC、YRC 及 SRT 字幕）。");
         return false;
     }
 
@@ -179,9 +201,11 @@ bool StudioLyricAudioProcessor::loadLrcFromFile(const juce::File& file, juce::St
 bool StudioLyricAudioProcessor::saveLrcToFile(const juce::File& file, juce::String& errorOut) const
 {
     const auto docCopy = getLrcDocumentCopy();
-    const auto lrcText = studiolyric::LrcParser::serialize(docCopy);
+    const auto textOut = file.hasFileExtension(".srt")
+        ? studiolyric::LrcParser::serializeSrt(docCopy)
+        : studiolyric::LrcParser::serialize(docCopy);
 
-    if (!file.replaceWithText(lrcText, false, false, "\n"))
+    if (!file.replaceWithText(textOut, false, false, "\n"))
     {
         errorOut = juce::String::fromUTF8("写入文件失败，请检查目标目录权限。");
         return false;
@@ -203,6 +227,7 @@ void StudioLyricAudioProcessor::setAppearanceSettings(const studiolyric::Appeara
     {
         const juce::ScopedLock lock(stateLock);
         appearanceSettings = clamped;
+        remoteSyncServer.updateDocumentAndAppearance(lrcDocument, appearanceSettings);
     }
     dataRevision.fetch_add(1, std::memory_order_release);
     updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
@@ -268,6 +293,8 @@ void StudioLyricAudioProcessor::setStateInformation(const void* data, int sizeIn
 
             lrcDocument = std::move(parsed);
         }
+
+        remoteSyncServer.updateDocumentAndAppearance(lrcDocument, appearanceSettings);
     }
 
     dataRevision.fetch_add(1, std::memory_order_release);

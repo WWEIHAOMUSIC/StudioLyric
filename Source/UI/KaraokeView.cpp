@@ -245,7 +245,8 @@ void KaraokeView::paintScrollingLayout(juce::Graphics& g, juce::Rectangle<float>
 {
     const float horizontalMargin = std::max(34.0f, contentArea.getWidth() * 0.055f);
     const float textAreaWidth = std::max(200.0f, contentArea.getWidth() - horizontalMargin * 2.0f);
-    const float rowStep = settings.fontSize * settings.lineSpacing;
+    // 为放大的正在演唱行预留更舒展的纵向呼吸空间
+    const float rowStep = settings.fontSize * std::max(1.38f, settings.lineSpacing * 1.08f);
     const float centerY = contentArea.getCentreY() + (playbackState.isPreCount ? rowStep * 0.28f : 0.0f);
 
     const int activeSingableIdx = mapRawIndexToSingable(playbackState.currentIndex);
@@ -269,55 +270,63 @@ void KaraokeView::paintScrollingLayout(juce::Graphics& g, juce::Rectangle<float>
 
         if (isActiveHero && dist < 0.75f)
         {
-            const float heroScale = 1.0f - dist * 0.20f;
+            // 正在演唱行显著放大（最高 1.20x）并随切句平滑弹性过渡，与上下预览句拉开清晰层级
+            const float focusFactor = std::clamp(1.0f - dist / 0.75f, 0.0f, 1.0f);
+            const float heroScale = 0.92f + 0.28f * focusFactor;
             const float heroFontSize = settings.fontSize * heroScale;
-            const float rowHeight = heroFontSize * 1.45f;
+            const float rowHeight = heroFontSize * 1.48f;
             const juce::Rectangle<float> rowBounds(horizontalMargin, yCenter - rowHeight * 0.5f, textAreaWidth, rowHeight);
 
             drawHeroKaraokeLine(g, line, rowBounds, heroFontSize, playbackState.lineProgress, 1.0f);
         }
         else
         {
-            float scale = 0.65f;
-            float alpha = 0.55f;
-            juce::Colour colour = settings.unsungColour;
+            // 上下非当前预览句：进一步收细字号、压暗饱和度与明度，与当前行拉开显著区隔
+            float scale = 0.58f;
+            float alpha = 0.48f;
+            const auto mutedPreviewCol = settings.unsungColour.withMultipliedSaturation(0.65f);
+            juce::Colour colour = mutedPreviewCol;
             bool showTag = false;
 
             if (playbackState.isPreCount && sIdx == 0)
             {
-                scale = 0.88f;
+                scale = 0.92f;
                 alpha = 0.94f;
                 showTag = true;
+                colour = settings.isLightTheme()
+                    ? juce::Colour(0xFF1E293B)
+                    : settings.unsungColour.interpolatedWith(juce::Colours::white, 0.55f);
                 if (playbackState.countdownSeconds <= 3.0)
                 {
                     const float pulse = 0.5f + 0.5f * std::sin(static_cast<float>(playbackState.countdownSeconds) * juce::MathConstants<float>::twoPi);
-                    colour = settings.unsungColour.interpolatedWith(settings.highlightColour, 0.25f + 0.35f * pulse);
+                    colour = colour.interpolatedWith(settings.highlightColour, 0.30f + 0.40f * pulse);
                 }
             }
             else if (relOffset < 0.0)
             {
-                scale = 0.60f;
-                alpha = std::clamp(0.42f * (1.55f - dist), 0.0f, 0.42f);
-                colour = settings.highlightColour.interpolatedWith(settings.unsungColour, 0.55f);
+                // 前一句（已唱）：柔和淡退
+                scale = 0.54f;
+                alpha = std::clamp(0.34f * (1.55f - dist), 0.0f, 0.34f);
+                colour = mutedPreviewCol.interpolatedWith(settings.highlightColour, 0.25f);
             }
             else
             {
                 const bool isUpcomingAfterInterlude = playbackState.isInterlude && (sIdx == nextSingableIdx);
                 if (relOffset <= 1.2)
                 {
-                    scale = isUpcomingAfterInterlude ? 0.78f : 0.70f;
-                    alpha = isUpcomingAfterInterlude ? 0.92f : 0.74f;
+                    scale = isUpcomingAfterInterlude ? 0.74f : 0.62f;
+                    alpha = isUpcomingAfterInterlude ? 0.86f : 0.56f;
                     showTag = (line.group != SingerGroup::None);
                     if (isUpcomingAfterInterlude && playbackState.countdownSeconds <= 3.0)
                     {
                         const float pulse = 0.5f + 0.5f * std::sin(static_cast<float>(playbackState.countdownSeconds) * juce::MathConstants<float>::twoPi);
-                        colour = settings.unsungColour.interpolatedWith(settings.highlightColour, 0.25f + 0.35f * pulse);
+                        colour = mutedPreviewCol.interpolatedWith(settings.highlightColour, 0.30f + 0.40f * pulse);
                     }
                 }
                 else
                 {
-                    scale = 0.56f;
-                    alpha = std::clamp(0.38f * (2.55f - dist), 0.0f, 0.38f);
+                    scale = 0.48f;
+                    alpha = std::clamp(0.30f * (2.55f - dist), 0.0f, 0.30f);
                 }
             }
 
@@ -376,16 +385,17 @@ void KaraokeView::paintDualLineKtvLayout(juce::Graphics& g, juce::Rectangle<floa
         const auto& line = document.lines[static_cast<size_t>(singableIndices[static_cast<size_t>(singableIdx)])];
         if (isHero)
         {
-            const float rowH = settings.fontSize * 1.48f;
+            const float heroFont = settings.fontSize * 1.16f;
+            const float rowH = heroFont * 1.48f;
             const juce::Rectangle<float> bounds(horizontalMargin, slotCenterY - rowH * 0.5f, textAreaWidth, rowH);
-            drawHeroKaraokeLine(g, line, bounds, settings.fontSize, playbackState.lineProgress, 1.0f);
+            drawHeroKaraokeLine(g, line, bounds, heroFont, playbackState.lineProgress, 1.0f);
         }
         else
         {
-            const float previewFont = settings.fontSize * 0.80f;
+            const float previewFont = settings.fontSize * 0.68f;
             const float rowH = previewFont * 1.48f;
             const juce::Rectangle<float> bounds(horizontalMargin, slotCenterY - rowH * 0.5f, textAreaWidth, rowH);
-            drawSecondaryLine(g, line, bounds, previewFont, settings.unsungColour, 0.78f, true);
+            drawSecondaryLine(g, line, bounds, previewFont, settings.unsungColour.withMultipliedSaturation(0.65f), 0.62f, true);
         }
     };
 
@@ -420,22 +430,35 @@ void KaraokeView::drawHeroKaraokeLine(juce::Graphics& g,
 
     const float textStartX = rowBounds.getCentreX() - textW * 0.5f;
 
+    // 正在演唱行柔和聚光聚焦底衬（与周围预览句在视觉层次上彻底区分）
+    const float spotlightW = std::min(rowBounds.getWidth(), textW + 58.0f);
+    const juce::Rectangle<float> spotlightRect(
+        rowBounds.getCentreX() - spotlightW * 0.5f,
+        rowBounds.getY() - 2.0f,
+        spotlightW,
+        rowBounds.getHeight() + 4.0f);
+    g.setColour(accentColour.withAlpha((isLight ? 0.08f : 0.09f) * alpha));
+    g.fillRoundedRectangle(spotlightRect, 14.0f);
+
     // XM Lyrics Mate 风格：当前句左侧高辨识度发光强调竖条
-    const float barH = std::max(22.0f, fittedSize * 0.74f);
-    const float barX = std::max(rowBounds.getX(), textStartX - 18.0f);
-    const juce::Rectangle<float> accentBar(barX, rowBounds.getCentreY() - barH * 0.5f, 4.5f, barH);
-    g.setColour(accentColour.withAlpha(0.28f * alpha));
-    g.fillRoundedRectangle(accentBar.expanded(2.5f, 2.0f), 3.5f);
-    g.setColour(accentColour.withAlpha(0.95f * alpha));
+    const float barH = std::max(24.0f, fittedSize * 0.76f);
+    const float barX = std::max(rowBounds.getX(), textStartX - 20.0f);
+    const juce::Rectangle<float> accentBar(barX, rowBounds.getCentreY() - barH * 0.5f, 5.0f, barH);
+    g.setColour(accentColour.withAlpha(0.32f * alpha));
+    g.fillRoundedRectangle(accentBar.expanded(3.0f, 2.5f), 4.0f);
+    g.setColour(accentColour.withAlpha(0.98f * alpha));
     g.fillRoundedRectangle(accentBar, 2.5f);
 
     // 上方徽章：段落 / 歌手分组 / 声乐批注
-    drawLineBadges(g, line, rowBounds.getCentreX(), rowBounds.getY() - 2.0f, alpha);
+    drawLineBadges(g, line, rowBounds.getCentreX(), rowBounds.getY() - 4.0f, alpha);
 
     g.setFont(font);
 
-    // 底层：未唱文字颜色
-    g.setColour(settings.unsungColour.withAlpha((isLight ? 0.85f : 0.88f) * alpha));
+    // 底层：正在演唱行的未唱文字颜色明显比周围预览句更亮、对比度更高
+    const auto activeUnsungCol = isLight
+        ? juce::Colour(0xFF1E293B)
+        : settings.unsungColour.interpolatedWith(juce::Colours::white, 0.76f);
+    g.setColour(activeUnsungCol.withAlpha(0.96f * alpha));
     g.drawText(line.text, rowBounds, juce::Justification::centred, false);
 
     // 计算扫色宽度：优先使用逐字精确时间戳，否则使用行级平滑插值

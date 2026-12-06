@@ -1,9 +1,11 @@
 #include "Model/LrcParser.h"
+#include "Network/QrCodeGenerator.h"
 
 #include <cmath>
 #include <iostream>
 
 using studiolyric::LrcParser;
+using studiolyric::QrCodeGenerator;
 using studiolyric::SingerGroup;
 
 namespace
@@ -164,6 +166,68 @@ void testPlaybackPreCountSweepAndInterlude()
     EXPECT(LrcParser::decodeBytesWithFallback(bomBytes, sizeof(bomBytes)) == "[00:01.00]OK");
 }
 
+void testSrtImportExportAndEndTimeSweep()
+{
+    const auto srtText = juce::String::fromUTF8(
+        "1\n"
+        "00:00:06,000 --> 00:00:09,000\n"
+        "第一句 SRT 字幕\n\n"
+        "2\n"
+        "00:00:11,500 --> 00:00:14,500\n"
+        "第二句 SRT 字幕\n");
+
+    const auto doc = LrcParser::parse(srtText, "track.srt");
+    EXPECT(doc.lines.size() == 2);
+    EXPECT(doc.detectedFormat == juce::String::fromUTF8("SRT 字幕"));
+    EXPECT_NEAR(doc.lines[0].timeSeconds, 6.0, 1e-6);
+    EXPECT_NEAR(doc.lines[0].endSeconds, 9.0, 1e-6);
+    EXPECT(doc.lines[0].text == juce::String::fromUTF8("第一句 SRT 字幕"));
+
+    // 在 7.5s 处于第一句 6.0~9.0 的正中 50%，在 9.5s 应已完成第一句扫色 (100%)
+    const auto mid = LrcParser::evaluatePlayback(doc.lines, 7.5);
+    EXPECT(mid.currentIndex == 0);
+    EXPECT_NEAR(mid.lineProgress, 0.5, 1e-6);
+
+    const auto afterEnd = LrcParser::evaluatePlayback(doc.lines, 9.5);
+    EXPECT(afterEnd.currentIndex == 0);
+    EXPECT_NEAR(afterEnd.lineProgress, 1.0, 1e-6);
+
+    // SRT 序列化往返一致性
+    const auto exportedSrt = LrcParser::serializeSrt(doc);
+    const auto reparsed = LrcParser::parse(exportedSrt, "track.srt");
+    EXPECT(reparsed.lines.size() == 2);
+    EXPECT_NEAR(reparsed.lines[1].timeSeconds, 11.5, 0.002);
+    EXPECT_NEAR(reparsed.lines[1].endSeconds, 14.5, 0.002);
+    EXPECT(reparsed.lines[1].text == juce::String::fromUTF8("第二句 SRT 字幕"));
+}
+
+void testQrCodeGeneratorIsoStructure()
+{
+    // 1. 短局域网 URL (<= 26 字节) -> V2-M (25x25)
+    const auto qr2 = QrCodeGenerator::encodeText("http://192.168.1.28:8765");
+    EXPECT(qr2.isValid());
+    EXPECT(qr2.size == 25);
+
+    // 验证三个 7x7 定位符中心与边界、固定暗模块 (size-8, 8) 以及时序线
+    EXPECT(qr2.get(0, 0) && qr2.get(3, 3) && qr2.get(6, 6));
+    EXPECT(!qr2.get(1, 1) && !qr2.get(0, 7) && !qr2.get(7, 0));
+    EXPECT(qr2.get(0, qr2.size - 1) && qr2.get(3, qr2.size - 4));
+    EXPECT(qr2.get(qr2.size - 1, 0) && qr2.get(qr2.size - 4, 3));
+    EXPECT(qr2.get(qr2.size - 8, 8));
+    EXPECT(qr2.get(6, 8) && !qr2.get(6, 9) && qr2.get(6, 10));
+
+    // 2. 中等 URL (27~42 字节) -> V3-M (29x29)
+    const auto qr3 = QrCodeGenerator::encodeText("http://192.168.100.205:8765/booth");
+    EXPECT(qr3.isValid());
+    EXPECT(qr3.size == 29);
+    EXPECT(qr3.get(qr3.size - 8, 8));
+
+    // 3. 更长 URL -> V5-L (37x37)
+    const auto qr5 = QrCodeGenerator::encodeText("http://192.168.100.205:8765/studiolyric/session/vocal-booth-1");
+    EXPECT(qr5.isValid());
+    EXPECT(qr5.size == 37);
+}
+
 } // namespace
 
 int main()
@@ -172,10 +236,12 @@ int main()
     testLrcParseMultiTagDirectivesAndRoundTrip();
     testEnhancedWordLrcAndYrc();
     testPlaybackPreCountSweepAndInterlude();
+    testSrtImportExportAndEndTimeSweep();
+    testQrCodeGeneratorIsoStructure();
 
     if (gFailures == 0)
     {
-        std::cout << "[PASS] All StudioLyric V2 LrcParser tests passed." << std::endl;
+        std::cout << "[PASS] All StudioLyric V2.1 LrcParser & QR tests passed." << std::endl;
         return 0;
     }
 

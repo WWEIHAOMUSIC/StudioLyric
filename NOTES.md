@@ -1,43 +1,36 @@
-# StudioLyric 迭代备忘录（待改天统一修改）
+# StudioLyric 迭代备忘录
 
-> 记录使用过程中的优化想法、参考资源与下一阶段规划，方便后续集中迭代。
-
----
-
-## 一、UI 视觉与演唱体验优化（待改）
-
-1. **增强「正在演唱行」的视觉聚焦与区分度**
-   - **字号拉大**：进一步增大正在演唱行相对于上下预览句的字号比例（如切句时带柔和弹性缩放至上下文的 `1.35x ~ 1.5x`），拉开主次层级。
-   - **颜色区隔**：让正在演唱行的基础文字颜色（未唱底色）与高亮扫色都和周围预览句产生明显区分（当前行更明亮鲜活、上下预览句适度降低饱和度与明度），让歌手余光也能一眼锁定主唱句。
+> 记录使用过程中的优化想法、参考资源与跨平台规划。
 
 ---
 
-## 二、参考工具与格式拓展
+## 一、UI 视觉与演唱体验优化（✅ 已于 V2.1 完成）
+
+- [x] **增强「正在演唱行」的视觉聚焦与区分度**
+  - **字号拉大**：当前演唱行放大至 `1.20x`（切句带弹性缩放），上下预览句收细至 `0.48x ~ 0.62x`，主次层级反差拉满；
+  - **颜色区隔**：正在演唱行未唱底色采用高对比亮白/深炭黑并带柔和聚光底衬胶囊，上下预览句压暗降低饱和度，一眼锁定主唱句。
+
+---
+
+## 二、参考工具与格式拓展（✅ SRT 已于 V2.1 完成）
 
 - **参考网站**：[歌词下载器 — 在线搜索并下载 LRC、TXT 和 SRT 歌词 | NotchMuse](https://notchmuse.com/zh/lyrics-downloader/)
-  - 日常录音前可直接快速搜索下载 `.lrc` 歌词拖入 `StudioLyric`。
-  - 后续可考虑为 `StudioLyric` 增加 **`.srt` 字幕格式导入/导出** 支持。
+- [x] 支持 `.srt` 字幕格式拖放/导入（保留每句精确 `endSeconds` 扫色区间）以及 `.srt` 导出保存。
 
 ---
 
-## 三、V2.1 规划待办
+## 三、V2.1 局域网无线同步投屏（✅ 已于 V2.1 完成）
 
-- **局域网无线提词屏（Wi-Fi Remote Display）**
-  - 插件内嵌零依赖局域网 HTTP/SSE 服务 + 原生二维码弹窗；
-  - 歌手在录音间用 iPad / 手机浏览器扫码即看 60fps 同步卡拉OK提词（零安装 App，支持无外网录音棚内网使用，与控制室主窗、独立副屏共用无锁状态快照）。
+- [x] 插件内嵌零依赖跨平台局域网 HTTP 服务（`RemoteSyncServer`，托管于音频处理器，关闭 DAW 插件窗口也不断连）+ 标准 ISO 二维码生成弹窗（`QrCodeGenerator` + `RemoteCastPopup`）；
+- [x] 内嵌单文件 60fps 移动端/iPad 网页提词端（零外网依赖、免装 App、同步逐字扫色、当前行放大与颜色区隔、REC 红灯、拍点倒数、独立字号/镜像/双行 KTV 与防熄屏）。
 
 ---
 
-## 四、跨平台计划（Windows 版本）
+## 四、后续待办：跨平台计划（Windows 版本，暂缓）
 
-> 基于 JUCE 8 + CMake 架构天然跨平台，后续只需补齐少量平台差异即可输出 Windows VST3（Studio One / Cubase Windows 版）与 Standalone `.exe`。
+> 基于 JUCE 8 + CMake 架构天然跨平台，后续需要时只需补齐少量平台差异即可输出 Windows VST3（Studio One / Cubase Windows 版）与 Standalone `.exe`（无线投屏网络层已采用跨平台 `juce::StreamingSocket`，无需重写）。
 
-1. **CMake 构建配置适配（`CMakeLists.txt`）**
-   - 区分 `if(APPLE)` 与 `elseif(WIN32)` 的 VST3 自动复制路径（Windows 标准目录为 `C:/Program Files/Common Files/VST3`，或提供本地输出目录免管理员权限冲突）。
-   - 配置 MSVC 静态/动态运行时与 `/utf-8` 编译选项，确保中文字符串字面量无编码警告，支持 `x64`（可选 `ARM64`）。
-2. **Windows 中文字体渲染（`Source/UI/LookAndFeel.h`）**
-   - 新增 `#elif JUCE_WINDOWS` 分支，默认选用 `"Microsoft YaHei UI"`（微软雅黑 UI），配合 JUCE 8 Direct2D 硬件加速与高 DPI 缩放，保证中文歌词、标点与换气符号 `∨` 锐利清晰。
-3. **GBK / GB18030 中文编码兜底（`Source/Model/LrcParser.cpp`）**
-   - 新增 `#elif JUCE_WINDOWS` 分支，调用 Win32 `MultiByteToWideChar`（代码页 `54936` GB18030 / `936` GBK）自动转 UTF-8，避免旧版非 UTF-8 歌词文件乱码。
-4. **编译与分发方式**
-   - 可直接在本机 Windows（Visual Studio 2022 + CMake）编译，或配置 **GitHub Actions (`windows-latest`)** 实现 macOS 端写代码、云端自动构建 Windows `.vst3` / `.exe` 并用 Inno Setup 打包一键安装程序。
+- [ ] **CMake 构建配置适配（`CMakeLists.txt`）**：区分 `if(APPLE)` / `elseif(WIN32)` VST3 安装目录与 MSVC `/utf-8` 选项。
+- [ ] **Windows 中文字体渲染（`Source/UI/LookAndFeel.h`）**：新增 `#elif JUCE_WINDOWS` 指定 `"Microsoft YaHei UI"` + Direct2D 高 DPI。
+- [ ] **GBK / GB18030 中文编码兜底（`Source/Model/LrcParser.cpp`）**：新增 `#elif JUCE_WINDOWS` 调用 Win32 `MultiByteToWideChar(54936, ...)`。
+- [ ] **编译与分发**：本机 Visual Studio 2022 编译，或配置 GitHub Actions (`windows-latest`) 云端自动构建与打包。

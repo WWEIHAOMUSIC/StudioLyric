@@ -52,6 +52,10 @@ target_sources(StudioLyric
         Source/Model/LrcParser.h
         Source/Model/LrcParser.cpp
         Source/Model/AppearanceSettings.h
+        Source/Network/QrCodeGenerator.h
+        Source/Network/QrCodeGenerator.cpp
+        Source/Network/RemoteSyncServer.h
+        Source/Network/RemoteSyncServer.cpp
         Source/UI/LookAndFeel.h
         Source/UI/KaraokeView.h
         Source/UI/KaraokeView.cpp
@@ -63,6 +67,8 @@ target_sources(StudioLyric
         Source/UI/SidebarPanel.cpp
         Source/UI/BoothWindow.h
         Source/UI/BoothWindow.cpp
+        Source/UI/RemoteCastPopup.h
+        Source/UI/RemoteCastPopup.cpp
 )
 
 target_include_directories(StudioLyric
@@ -94,6 +100,7 @@ if(BUILD_TESTING)
     add_executable(LrcParserTests
         Tests/LrcParserTests.cpp
         Source/Model/LrcParser.cpp
+        Source/Network/QrCodeGenerator.cpp
     )
 
     target_include_directories(LrcParserTests

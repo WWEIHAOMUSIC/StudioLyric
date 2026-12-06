@@ -4,6 +4,7 @@
 #include <atomic>
 #include "Model/LrcParser.h"
 #include "Model/AppearanceSettings.h"
+#include "Network/RemoteSyncServer.h"
 
 class StudioLyricAudioProcessor final : public juce::AudioProcessor
 {
@@ -78,6 +79,8 @@ public:
 
     uint64_t getDataRevision() const noexcept { return dataRevision.load(std::memory_order_acquire); }
 
+    studiolyric::RemoteSyncServer& getRemoteSyncServer() noexcept { return remoteSyncServer; }
+
     int getSavedEditorWidth() const noexcept { return savedEditorWidth.load(std::memory_order_relaxed); }
     int getSavedEditorHeight() const noexcept { return savedEditorHeight.load(std::memory_order_relaxed); }
     void setSavedEditorSize(int width, int height) noexcept
@@ -110,6 +113,7 @@ private:
     studiolyric::LrcDocument lrcDocument;
     studiolyric::AppearanceSettings appearanceSettings;
     std::atomic<uint64_t> dataRevision { 1 };
+    studiolyric::RemoteSyncServer remoteSyncServer;
 
     std::atomic<int> savedEditorWidth { 1080 };
     std::atomic<int> savedEditorHeight { 660 };
