@@ -10,6 +10,8 @@
 #include "UI/SidebarPanel.h"
 #include "UI/BoothWindow.h"
 #include "UI/RemoteCastPopup.h"
+#include "UI/PasteLyricsOverlay.h"
+#include "UI/TapSyncView.h"
 
 class StudioLyricAudioProcessorEditor final : public juce::AudioProcessorEditor,
                                               public juce::FileDragAndDropTarget,
@@ -23,6 +25,7 @@ public:
     void paintOverChildren(juce::Graphics&) override;
     void resized() override;
     bool keyPressed(const juce::KeyPress& key) override;
+    void mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel) override;
 
     // FileDragAndDropTarget
     bool isInterestedInFileDrag(const juce::StringArray& files) override;
@@ -34,6 +37,7 @@ private:
     enum class ViewMode
     {
         Karaoke,
+        TapSync,
         Edit
     };
 
@@ -47,6 +51,8 @@ private:
     void toggleMirrorQuick();
     void toggleBoothWindow();
     void openRemoteCastPopup();
+    void openPasteOverlay();
+    void stepManualLine(int delta);
     void updateRemoteCastButtonVisual();
     void openImportDialog();
     void openExportDialog();
@@ -75,11 +81,14 @@ private:
     bool standaloneSimRec = false;
     double standaloneTimeSec = 0.0;
     bool suppressStandaloneSeek = false;
+    int manualSingableIndex = 0;
 
     // 顶部现代胶囊主工具栏
     juce::TextButton sidebarToggleBtn;
     juce::TextButton singModeBtn;
+    juce::TextButton tapModeBtn;
     juce::TextButton editModeBtn;
+    juce::TextButton pasteBtn;
     juce::TextButton importBtn;
     juce::TextButton exportBtn;
     juce::Label offsetLabel;
@@ -107,7 +116,9 @@ private:
     studiolyric::SidebarPanel sidebarPanel;
     studiolyric::AppearancePanel appearancePanel;
     studiolyric::KaraokeView karaokeView;
+    studiolyric::TapSyncView tapSyncView;
     studiolyric::LyricEditorView lyricEditorView;
+    studiolyric::PasteLyricsOverlay pasteOverlay;
     std::unique_ptr<studiolyric::BoothWindow> boothWindow;
 
     std::unique_ptr<juce::FileChooser> activeFileChooser;

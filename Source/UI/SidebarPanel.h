@@ -52,11 +52,12 @@ private:
 
     juce::ListBox sectionList;
 
-    // 底部 XM Lyrics Mate 风格胶囊分段开关
+    // 底部 XM Lyrics Mate 风格胶囊分段开关（布局 + 整行/扫色/逐字三档）
     juce::TextButton scrollModeBtn;
     juce::TextButton ktvModeBtn;
-    juce::TextButton wordHighlightBtn;
+    juce::TextButton wholeLineBtn;
     juce::TextButton lineHighlightBtn;
+    juce::TextButton wordHighlightBtn;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SidebarPanel)
 };

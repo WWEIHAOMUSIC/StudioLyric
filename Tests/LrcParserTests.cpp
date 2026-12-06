@@ -132,38 +132,101 @@ void testEnhancedWordLrcAndYrc()
 void testPlaybackPreCountSweepAndInterlude()
 {
     const auto sample = juce::String::fromUTF8(
-        "[00:06.00]第一句歌词\n"
-        "[00:10.00]第二句歌词\n"
-        "[00:22.00]间奏后的第三句\n");
+        "[00:12.00]<00:12.00>慢<00:14.50>句<00:16.90>\n"
+        "[00:17.20]{end:00:20.00}第二句歌词\n"
+        "[00:32.00]真正间奏后的第三句\n");
 
     const auto doc = LrcParser::parse(sample);
 
+    // 1. 长前奏前半段（2.0s，距第一句 10s）：不弹倒数框
     {
-        const auto st = LrcParser::evaluatePlayback(doc.lines, 3.5);
+        const auto st = LrcParser::evaluatePlayback(doc.lines, 2.0, 4.0);
         EXPECT(st.currentIndex == -1);
+        EXPECT(st.isBeforeFirstLine);
+        EXPECT(!st.isPreCount);
+        EXPECT(!st.isInterlude);
+    }
+
+    // 2. 前奏后临近进主歌（9.5s，距第一句 2.5s <= 4.0s）：弹出进唱倒数
+    {
+        const auto st = LrcParser::evaluatePlayback(doc.lines, 9.5, 4.0);
+        EXPECT(st.currentIndex == -1);
+        EXPECT(st.isBeforeFirstLine);
         EXPECT(st.isPreCount);
         EXPECT(!st.isInterlude);
         EXPECT_NEAR(st.countdownSeconds, 2.5, 1e-6);
     }
 
+    // 3. 正常 5.2s 慢句（12.0s->16.9s，仅 0.3s 后接 17.2s）：绝不误弹间奏倒数
     {
-        const auto st = LrcParser::evaluatePlayback(doc.lines, 8.0);
-        EXPECT(st.currentIndex == 0);
-        EXPECT(!st.isPreCount);
-        EXPECT(!st.isInterlude);
-        EXPECT_NEAR(st.lineProgress, 0.5, 1e-6);
+        const auto st1 = LrcParser::evaluatePlayback(doc.lines, 14.0, 4.0);
+        EXPECT(st1.currentIndex == 0);
+        EXPECT(!st1.isInterlude);
+
+        const auto st2 = LrcParser::evaluatePlayback(doc.lines, 17.0, 4.0);
+        EXPECT(st2.currentIndex == 0);
+        EXPECT(!st2.isInterlude);
     }
 
+    // 4. 真正间奏（20.0s 唱完 -> 32.0s 下句，真实静音空档 12s）：
+    //    间奏中段（24.0s，距下句 8s）不弹倒数；临近开唱（29.0s，距下句 3s）弹出间奏倒数
     {
-        const auto st = LrcParser::evaluatePlayback(doc.lines, 18.0);
-        EXPECT(st.currentIndex == 1);
-        EXPECT(st.isInterlude);
-        EXPECT_NEAR(st.lineProgress, 1.0, 1e-6);
-        EXPECT_NEAR(st.countdownSeconds, 4.0, 1e-6);
+        const auto midBreak = LrcParser::evaluatePlayback(doc.lines, 24.0, 4.0);
+        EXPECT(midBreak.currentIndex == 1);
+        EXPECT(!midBreak.isInterlude);
+
+        const auto preResume = LrcParser::evaluatePlayback(doc.lines, 29.0, 4.0);
+        EXPECT(preResume.currentIndex == 1);
+        EXPECT(preResume.isInterlude);
+        EXPECT_NEAR(preResume.lineProgress, 1.0, 1e-6);
+        EXPECT_NEAR(preResume.countdownSeconds, 3.0, 1e-6);
     }
 
     const unsigned char bomBytes[] = { 0xEF, 0xBB, 0xBF, '[', '0', '0', ':', '0', '1', '.', '0', '0', ']', 'O', 'K' };
     EXPECT(LrcParser::decodeBytesWithFallback(bomBytes, sizeof(bomBytes)) == "[00:01.00]OK");
+}
+
+void testPlainTextAutoFormatAndUntimedRoundTrip()
+{
+    const auto pasted = juce::String::fromUTF8(
+        "歌名：原创小样\n"
+        "歌手：测试歌手\n\n"
+        "主歌\n"
+        "1. 主唱：今天风有点凉（气声）\n"
+        "   推开录音棚的门，准备把最真实的旋律留在这里，让每一句都清晰动人\n\n"
+        "[副歌]\n"
+        "合唱：一起唱出这一段副歌\n");
+
+    studiolyric::PlainTextFormatOptions opts;
+    opts.autoSplitLongLines = true;
+    opts.maxCharsPerLine = 18;
+    opts.extractParentheticalNotes = true;
+
+    const auto doc = LrcParser::parseAndFormatPlainText(pasted, opts);
+    EXPECT(doc.metadata.title == juce::String::fromUTF8("原创小样"));
+    EXPECT(doc.metadata.artist == juce::String::fromUTF8("测试歌手"));
+    EXPECT(!doc.hasAnyTimedLine());
+    EXPECT(doc.lines.size() >= 4);
+
+    // 验证段落、角色与括号批注自动提取
+    EXPECT(doc.lines[0].section == juce::String::fromUTF8("主歌"));
+    EXPECT(doc.lines[0].group == SingerGroup::Lead);
+    EXPECT(doc.lines[0].vocalNote == juce::String::fromUTF8("气声"));
+    EXPECT(doc.lines[0].text == juce::String::fromUTF8("今天风有点凉"));
+
+    // 最后一句应为副歌 + 合唱
+    EXPECT(doc.lines.back().section == juce::String::fromUTF8("副歌"));
+    EXPECT(doc.lines.back().group == SingerGroup::Chorus);
+    EXPECT(doc.lines.back().text == juce::String::fromUTF8("一起唱出这一段副歌"));
+
+    // 验证无时间戳文档序列化入工程后往返不丢失
+    const auto serialized = LrcParser::serialize(doc);
+    const auto reparsed = LrcParser::parse(serialized);
+    EXPECT(reparsed.lines.size() == doc.lines.size());
+    EXPECT(!reparsed.hasAnyTimedLine());
+    EXPECT(reparsed.lines[0].section == juce::String::fromUTF8("主歌"));
+    EXPECT(reparsed.lines[0].group == SingerGroup::Lead);
+    EXPECT(reparsed.lines.back().text == juce::String::fromUTF8("一起唱出这一段副歌"));
 }
 
 void testSrtImportExportAndEndTimeSweep()
@@ -236,12 +299,13 @@ int main()
     testLrcParseMultiTagDirectivesAndRoundTrip();
     testEnhancedWordLrcAndYrc();
     testPlaybackPreCountSweepAndInterlude();
+    testPlainTextAutoFormatAndUntimedRoundTrip();
     testSrtImportExportAndEndTimeSweep();
     testQrCodeGeneratorIsoStructure();
 
     if (gFailures == 0)
     {
-        std::cout << "[PASS] All StudioLyric V2.1 LrcParser & QR tests passed." << std::endl;
+        std::cout << "[PASS] All StudioLyric V2.2 LrcParser & QR tests passed." << std::endl;
         return 0;
     }
 

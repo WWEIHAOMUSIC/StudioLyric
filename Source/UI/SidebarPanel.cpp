@@ -11,8 +11,9 @@ SidebarPanel::SidebarPanel(std::function<void(const AppearanceSettings&)> onAppe
       sectionList("SectionList", this),
       scrollModeBtn(juce::String::fromUTF8("多行滚动")),
       ktvModeBtn(juce::String::fromUTF8("双行KTV")),
-      wordHighlightBtn(juce::String::fromUTF8("逐字")),
-      lineHighlightBtn(juce::String::fromUTF8("逐行"))
+      wholeLineBtn(juce::String::fromUTF8("整行")),
+      lineHighlightBtn(juce::String::fromUTF8("扫色")),
+      wordHighlightBtn(juce::String::fromUTF8("逐字"))
 {
     sectionList.setRowHeight(32);
     sectionList.setColour(juce::ListBox::backgroundColourId, juce::Colours::transparentBlack);
@@ -32,14 +33,23 @@ SidebarPanel::SidebarPanel(std::function<void(const AppearanceSettings&)> onAppe
             onSettingsChanged(settings);
     };
 
-    wordHighlightBtn.onClick = [this] {
-        settings.highlightMode = HighlightMode::WordByWord;
+    wholeLineBtn.setTooltip(juce::String::fromUTF8("整行直接全亮（无扫色，不受逐字误差干扰）"));
+    wholeLineBtn.onClick = [this] {
+        settings.highlightMode = HighlightMode::WholeLine;
         updateToggleVisuals();
         if (onSettingsChanged)
             onSettingsChanged(settings);
     };
+    lineHighlightBtn.setTooltip(juce::String::fromUTF8("整行从左到右平滑扫色"));
     lineHighlightBtn.onClick = [this] {
         settings.highlightMode = HighlightMode::LineSweep;
+        updateToggleVisuals();
+        if (onSettingsChanged)
+            onSettingsChanged(settings);
+    };
+    wordHighlightBtn.setTooltip(juce::String::fromUTF8("按逐字时间戳精确点亮（无逐字时自动降级扫色）"));
+    wordHighlightBtn.onClick = [this] {
+        settings.highlightMode = HighlightMode::WordByWord;
         updateToggleVisuals();
         if (onSettingsChanged)
             onSettingsChanged(settings);
@@ -47,8 +57,9 @@ SidebarPanel::SidebarPanel(std::function<void(const AppearanceSettings&)> onAppe
 
     addAndMakeVisible(scrollModeBtn);
     addAndMakeVisible(ktvModeBtn);
-    addAndMakeVisible(wordHighlightBtn);
+    addAndMakeVisible(wholeLineBtn);
     addAndMakeVisible(lineHighlightBtn);
+    addAndMakeVisible(wordHighlightBtn);
 
     updateToggleVisuals();
 }
@@ -110,8 +121,9 @@ void SidebarPanel::updateToggleVisuals()
 {
     scrollModeBtn.setToggleState(settings.layoutMode == LayoutMode::Scrolling, juce::dontSendNotification);
     ktvModeBtn.setToggleState(settings.layoutMode == LayoutMode::DualLineKtv, juce::dontSendNotification);
-    wordHighlightBtn.setToggleState(settings.highlightMode == HighlightMode::WordByWord, juce::dontSendNotification);
+    wholeLineBtn.setToggleState(settings.highlightMode == HighlightMode::WholeLine, juce::dontSendNotification);
     lineHighlightBtn.setToggleState(settings.highlightMode == HighlightMode::LineSweep, juce::dontSendNotification);
+    wordHighlightBtn.setToggleState(settings.highlightMode == HighlightMode::WordByWord, juce::dontSendNotification);
 }
 
 int SidebarPanel::getNumRows()
@@ -147,7 +159,8 @@ void SidebarPanel::paintListBoxItem(int rowNumber, juce::Graphics& g, int width,
 
     g.setFont(makeStudioFont(11.0f, false));
     g.setColour(juce::Colour(0xFF64748B));
-    g.drawText(LrcParser::formatTimestamp(sec.timeSeconds, false), bounds.reduced(8.0f, 0.0f), juce::Justification::centredRight, false);
+    const auto timeStr = (sec.timeSeconds >= 0.0) ? LrcParser::formatTimestamp(sec.timeSeconds, false) : juce::String("--:--");
+    g.drawText(timeStr, bounds.reduced(8.0f, 0.0f), juce::Justification::centredRight, false);
 }
 
 void SidebarPanel::listBoxItemClicked(int row, const juce::MouseEvent&)
@@ -265,10 +278,12 @@ void SidebarPanel::resized()
     ktvModeBtn.setBounds(layoutSlot);
 
     auto hlSlot = juce::Rectangle<int>(13, getHeight() - 41, getWidth() - 26, 28);
-    const int half2 = hlSlot.getWidth() / 2;
-    wordHighlightBtn.setBounds(hlSlot.removeFromLeft(half2 - 2));
-    hlSlot.removeFromLeft(4);
-    lineHighlightBtn.setBounds(hlSlot);
+    const int third = (hlSlot.getWidth() - 6) / 3;
+    wholeLineBtn.setBounds(hlSlot.removeFromLeft(third));
+    hlSlot.removeFromLeft(3);
+    lineHighlightBtn.setBounds(hlSlot.removeFromLeft(third));
+    hlSlot.removeFromLeft(3);
+    wordHighlightBtn.setBounds(hlSlot);
 }
 
 } // namespace studiolyric

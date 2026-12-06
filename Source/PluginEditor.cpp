@@ -8,7 +8,9 @@ StudioLyricAudioProcessorEditor::StudioLyricAudioProcessorEditor(StudioLyricAudi
       audioProcessor(p),
       sidebarToggleBtn(juce::String::fromUTF8("侧栏")),
       singModeBtn(juce::String::fromUTF8("演唱")),
+      tapModeBtn(juce::String::fromUTF8("敲点")),
       editModeBtn(juce::String::fromUTF8("编辑")),
+      pasteBtn(juce::String::fromUTF8("粘贴")),
       importBtn(juce::String::fromUTF8("导入")),
       exportBtn(juce::String::fromUTF8("导出")),
       offsetResetBtn("0"),
@@ -41,18 +43,59 @@ StudioLyricAudioProcessorEditor::StudioLyricAudioProcessorEditor(StudioLyricAudi
           }),
       appearancePanel([this](const studiolyric::AppearanceSettings& updated) { applyAppearanceUpdate(updated); }),
       karaokeView(false),
+      tapSyncView(
+          [this](studiolyric::LrcDocument tapped) {
+              cachedDoc = tapped;
+              audioProcessor.setLrcDocument(std::move(tapped));
+              karaokeView.setDocument(cachedDoc);
+              sidebarPanel.setDocument(cachedDoc);
+              lyricEditorView.setDocument(cachedDoc);
+              if (boothWindow != nullptr)
+                  boothWindow->setDocument(cachedDoc);
+              updateStandaloneSeekRange();
+          },
+          [this] {
+              setViewMode(ViewMode::Karaoke);
+              showToast(juce::String::fromUTF8("敲点已完成，已切回演唱模式（自动同步副屏与无线投屏）"));
+          },
+          [this] { openPasteOverlay(); },
+          [this] { return smoothedBaseTimeSec; }),
       lyricEditorView(
           [this](studiolyric::LrcDocument edited) {
               cachedDoc = edited;
               audioProcessor.setLrcDocument(std::move(edited));
               karaokeView.setDocument(cachedDoc);
               sidebarPanel.setDocument(cachedDoc);
+              tapSyncView.setDocument(cachedDoc);
               if (boothWindow != nullptr)
                   boothWindow->setDocument(cachedDoc);
               updateStandaloneSeekRange();
           },
           [this] { openExportDialog(); },
-          [this] { return computeCurrentEffectiveTime(); })
+          [this] { return computeCurrentEffectiveTime(); }),
+      pasteOverlay(
+          [this](studiolyric::LrcDocument formatted, bool goToTapSync) {
+              manualSingableIndex = 0;
+              audioProcessor.setLrcDocument(std::move(formatted));
+              syncFromProcessorIfNeeded(true);
+              if (goToTapSync)
+              {
+                  setViewMode(ViewMode::TapSync);
+                  showToast(juce::String::fromUTF8("已自动排版整理！宿主播放后按「空格」逐句敲点即可出卡拉OK"));
+              }
+              else
+              {
+                  setViewMode(ViewMode::Karaoke);
+                  if (!cachedDoc.hasAnyTimedLine())
+                      showToast(juce::String::fromUTF8("已整理导入！当前可用 ↑/↓ 键手动翻页提词，或点「敲点」打轴"));
+                  else
+                      showToast(juce::String::fromUTF8("已自动导入带时间轴歌词（") + cachedDoc.detectedFormat + ")");
+              }
+          },
+          [this] {
+              pasteOverlay.setVisible(false);
+              grabKeyboardFocus();
+          })
 {
     setLookAndFeel(&studioLookAndFeel);
     setWantsKeyboardFocus(true);
@@ -64,7 +107,13 @@ StudioLyricAudioProcessorEditor::StudioLyricAudioProcessorEditor(StudioLyricAudi
     sidebarToggleBtn.onClick = [this] { toggleSidebar(); };
 
     singModeBtn.onClick = [this] { setViewMode(ViewMode::Karaoke); };
+    tapModeBtn.setTooltip(juce::String::fromUTF8("原创歌曲极速敲点打轴：宿主播放时按空格逐句生成卡拉OK"));
+    tapModeBtn.onClick = [this] { setViewMode(ViewMode::TapSync); };
     editModeBtn.onClick = [this] { setViewMode(ViewMode::Edit); };
+
+    pasteBtn.setColour(juce::TextButton::buttonColourId, juce::Colour(0xFF1E3A5F));
+    pasteBtn.setTooltip(juce::String::fromUTF8("直接粘贴微信/文档纯文本歌词，自动清洗排版（Cmd+V）"));
+    pasteBtn.onClick = [this] { openPasteOverlay(); };
 
     importBtn.setTooltip(juce::String::fromUTF8("导入 .lrc / .yrc / .srt 歌词文件"));
     importBtn.onClick = [this] { openImportDialog(); };
@@ -107,7 +156,9 @@ StudioLyricAudioProcessorEditor::StudioLyricAudioProcessorEditor(StudioLyricAudi
 
     addAndMakeVisible(sidebarToggleBtn);
     addAndMakeVisible(singModeBtn);
+    addAndMakeVisible(tapModeBtn);
     addAndMakeVisible(editModeBtn);
+    addAndMakeVisible(pasteBtn);
     addAndMakeVisible(importBtn);
     addAndMakeVisible(exportBtn);
     addAndMakeVisible(offsetLabel);
@@ -122,7 +173,9 @@ StudioLyricAudioProcessorEditor::StudioLyricAudioProcessorEditor(StudioLyricAudi
     addAndMakeVisible(sidebarPanel);
     addChildComponent(appearancePanel);
     addAndMakeVisible(karaokeView);
+    addChildComponent(tapSyncView);
     addChildComponent(lyricEditorView);
+    addChildComponent(pasteOverlay);
 
     exitCleanModeBtn.setColour(juce::TextButton::buttonColourId, juce::Colour(0xBB1E293B));
     exitCleanModeBtn.setColour(juce::TextButton::textColourOffId, juce::Colour(0xDDFFFFFF));
@@ -216,6 +269,7 @@ void StudioLyricAudioProcessorEditor::syncFromProcessorIfNeeded(bool force)
     karaokeView.setAppearance(cachedAppearance);
     sidebarPanel.setDocument(cachedDoc);
     sidebarPanel.setAppearance(cachedAppearance);
+    tapSyncView.setDocument(cachedDoc);
     lyricEditorView.setDocument(cachedDoc);
     appearancePanel.setSettings(cachedAppearance);
     if (boothWindow != nullptr)
@@ -248,16 +302,24 @@ void StudioLyricAudioProcessorEditor::setViewMode(ViewMode mode)
     currentMode = mode;
 
     const bool isKaraoke = (currentMode == ViewMode::Karaoke);
+    const bool isTap = (currentMode == ViewMode::TapSync);
+    const bool isEdit = (currentMode == ViewMode::Edit);
+
     singModeBtn.setToggleState(isKaraoke, juce::dontSendNotification);
-    editModeBtn.setToggleState(!isKaraoke, juce::dontSendNotification);
+    tapModeBtn.setToggleState(isTap, juce::dontSendNotification);
+    editModeBtn.setToggleState(isEdit, juce::dontSendNotification);
 
     karaokeView.setVisible(isKaraoke);
-    lyricEditorView.setVisible(!isKaraoke);
+    tapSyncView.setVisible(isTap);
+    lyricEditorView.setVisible(isEdit);
 
     if (!isKaraoke && cachedAppearance.cleanMode)
         setCleanMode(false);
 
     resized();
+
+    if (isTap)
+        tapSyncView.grabKeyboardFocus();
 }
 
 void StudioLyricAudioProcessorEditor::setCleanMode(bool enable)
@@ -276,7 +338,9 @@ void StudioLyricAudioProcessorEditor::setCleanMode(bool enable)
     const bool showChrome = !enable;
     sidebarToggleBtn.setVisible(showChrome);
     singModeBtn.setVisible(showChrome);
+    tapModeBtn.setVisible(showChrome);
     editModeBtn.setVisible(showChrome);
+    pasteBtn.setVisible(showChrome);
     importBtn.setVisible(showChrome);
     exportBtn.setVisible(showChrome);
     offsetLabel.setVisible(showChrome);
@@ -343,6 +407,30 @@ void StudioLyricAudioProcessorEditor::toggleBoothWindow()
     boothWindow->setAppearance(cachedAppearance);
     boothWindowBtn.setToggleState(true, juce::dontSendNotification);
     showToast(juce::String::fromUTF8("已弹出录音间纯歌词副屏（可拖到第二显示器双击全屏）"));
+}
+
+void StudioLyricAudioProcessorEditor::openPasteOverlay()
+{
+    if (cachedAppearance.cleanMode)
+        setCleanMode(false);
+    pasteOverlay.setBounds(getLocalBounds());
+    pasteOverlay.openAndLoadClipboard();
+}
+
+void StudioLyricAudioProcessorEditor::stepManualLine(int delta)
+{
+    if (cachedDoc.lines.empty() || cachedDoc.hasAnyTimedLine())
+        return;
+
+    int singableCount = 0;
+    for (const auto& l : cachedDoc.lines)
+        if (l.text.trim().isNotEmpty())
+            ++singableCount;
+
+    if (singableCount <= 0)
+        return;
+
+    manualSingableIndex = std::clamp(manualSingableIndex + delta, 0, singableCount - 1);
 }
 
 void StudioLyricAudioProcessorEditor::openRemoteCastPopup()
@@ -522,9 +610,13 @@ void StudioLyricAudioProcessorEditor::timerCallback()
     ctx.timeSigNum = transport.timeSigNumerator;
     ctx.timeSigDen = transport.timeSigDenominator;
     ctx.offsetMs = offsetMs;
+    ctx.manualSingableIndex = (!cachedDoc.hasAnyTimedLine() && !cachedDoc.lines.empty()) ? manualSingableIndex : -1;
 
     karaokeView.updatePlayback(ctx);
     sidebarPanel.setActiveTime(effectiveTimeSec);
+
+    if (currentMode == ViewMode::TapSync)
+        tapSyncView.updateLiveClock(smoothedBaseTimeSec, isPlayingNow, hasHostSync);
 
     if (boothWindow != nullptr)
         boothWindow->updatePlayback(ctx);
@@ -625,28 +717,32 @@ void StudioLyricAudioProcessorEditor::resized()
     {
         auto topBar = area.removeFromTop(46).reduced(10, 9);
 
-        // 左侧：侧栏 + 模式切换 + 导入/导出
-        sidebarToggleBtn.setBounds(topBar.removeFromLeft(50));
-        topBar.removeFromLeft(6);
-        singModeBtn.setBounds(topBar.removeFromLeft(54));
+        // 左侧：侧栏 + 模式切换（演唱/敲点/编辑）+ 粘贴/导入/导出
+        sidebarToggleBtn.setBounds(topBar.removeFromLeft(44));
+        topBar.removeFromLeft(5);
+        singModeBtn.setBounds(topBar.removeFromLeft(46));
+        topBar.removeFromLeft(2);
+        tapModeBtn.setBounds(topBar.removeFromLeft(46));
+        topBar.removeFromLeft(2);
+        editModeBtn.setBounds(topBar.removeFromLeft(46));
+        topBar.removeFromLeft(8);
+        pasteBtn.setBounds(topBar.removeFromLeft(46));
         topBar.removeFromLeft(3);
-        editModeBtn.setBounds(topBar.removeFromLeft(54));
-        topBar.removeFromLeft(10);
-        importBtn.setBounds(topBar.removeFromLeft(54));
-        topBar.removeFromLeft(4);
-        exportBtn.setBounds(topBar.removeFromLeft(54));
+        importBtn.setBounds(topBar.removeFromLeft(46));
+        topBar.removeFromLeft(3);
+        exportBtn.setBounds(topBar.removeFromLeft(46));
 
         // 右侧：副屏 + 投屏 + 镜像 + 外观 + 纯净
-        cleanModeBtn.setBounds(topBar.removeFromRight(50));
-        topBar.removeFromRight(4);
-        appearanceToggleBtn.setBounds(topBar.removeFromRight(50));
-        topBar.removeFromRight(4);
-        mirrorQuickBtn.setBounds(topBar.removeFromRight(50));
-        topBar.removeFromRight(4);
-        remoteCastBtn.setBounds(topBar.removeFromRight(62));
-        topBar.removeFromRight(4);
-        boothWindowBtn.setBounds(topBar.removeFromRight(50));
-        topBar.removeFromRight(8);
+        cleanModeBtn.setBounds(topBar.removeFromRight(46));
+        topBar.removeFromRight(3);
+        appearanceToggleBtn.setBounds(topBar.removeFromRight(46));
+        topBar.removeFromRight(3);
+        mirrorQuickBtn.setBounds(topBar.removeFromRight(46));
+        topBar.removeFromRight(3);
+        remoteCastBtn.setBounds(topBar.removeFromRight(58));
+        topBar.removeFromRight(3);
+        boothWindowBtn.setBounds(topBar.removeFromRight(46));
+        topBar.removeFromRight(6);
 
         // 中间：提前量微调 (-2000 ~ +2000 ms)
         if (topBar.getWidth() >= 156)
@@ -711,11 +807,48 @@ void StudioLyricAudioProcessorEditor::resized()
     }
 
     karaokeView.setBounds(area);
+    tapSyncView.setBounds(area);
     lyricEditorView.setBounds(area);
+    pasteOverlay.setBounds(getLocalBounds());
+}
+
+void StudioLyricAudioProcessorEditor::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel)
+{
+    if (currentMode == ViewMode::Karaoke && !pasteOverlay.isVisible() && !cachedDoc.hasAnyTimedLine() && !cachedDoc.lines.empty())
+    {
+        if (wheel.deltaY < -0.05f)
+            stepManualLine(+1);
+        else if (wheel.deltaY > 0.05f)
+            stepManualLine(-1);
+        return;
+    }
+    juce::AudioProcessorEditor::mouseWheelMove(event, wheel);
 }
 
 bool StudioLyricAudioProcessorEditor::keyPressed(const juce::KeyPress& key)
 {
+    if (key == juce::KeyPress('v', juce::ModifierKeys::commandModifier, 0)
+        && currentMode != ViewMode::Edit
+        && !pasteOverlay.isVisible())
+    {
+        openPasteOverlay();
+        return true;
+    }
+
+    if (currentMode == ViewMode::Karaoke && !cachedDoc.hasAnyTimedLine() && !cachedDoc.lines.empty())
+    {
+        if (key == juce::KeyPress::downKey || key == juce::KeyPress::rightKey || key == juce::KeyPress::pageDownKey)
+        {
+            stepManualLine(+1);
+            return true;
+        }
+        if (key == juce::KeyPress::upKey || key == juce::KeyPress::leftKey || key == juce::KeyPress::pageUpKey)
+        {
+            stepManualLine(-1);
+            return true;
+        }
+    }
+
     if (key == juce::KeyPress::escapeKey && cachedAppearance.cleanMode)
     {
         setCleanMode(false);

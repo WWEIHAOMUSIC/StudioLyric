@@ -84,7 +84,26 @@ void KaraokeView::updatePlayback(const KaraokeRenderContext& ctx)
     renderCtx = ctx;
     animClockSec += std::clamp(ctx.dtSeconds, 0.001, 0.1);
 
-    playbackState = LrcParser::evaluatePlayback(document.lines, ctx.effectiveTimeSec);
+    const bool isUntimedDoc = !document.lines.empty() && !document.hasAnyTimedLine();
+    if (isUntimedDoc && !singableIndices.empty())
+    {
+        const int clampedIdx = std::clamp(ctx.manualSingableIndex >= 0 ? ctx.manualSingableIndex : 0,
+                                          0,
+                                          static_cast<int>(singableIndices.size()) - 1);
+        playbackState = {};
+        playbackState.currentIndex = singableIndices[static_cast<size_t>(clampedIdx)];
+        playbackState.lineProgress = 1.0;
+    }
+    else
+    {
+        const int beatsPerBar = std::clamp(ctx.timeSigNum, 2, 8);
+        const double beatDur = (60.0 / std::max(20.0, ctx.bpm)) * (4.0 / std::max(1, ctx.timeSigDen));
+        const double cueWindowSec = (settings.showBeatCountdown && ctx.bpm > 1.0)
+            ? std::clamp(static_cast<double>(beatsPerBar) * beatDur + 0.12, 1.5, 5.0)
+            : LrcParser::kDefaultCueWindowSeconds;
+
+        playbackState = LrcParser::evaluatePlayback(document.lines, ctx.effectiveTimeSec, cueWindowSec);
+    }
 
     double targetPos = 0.0;
     if (playbackState.currentIndex >= 0)
@@ -168,11 +187,11 @@ void KaraokeView::paint(juce::Graphics& g)
             else
                 paintScrollingLayout(g, contentArea);
 
-            // 开唱前准备信号 / 超过 5 秒间奏倒计时（支持宿主拍点锁死）
+            // 仅在「前奏后进主歌」或「真实间奏后唱歌前」的临唱窗口内才显示倒数提示
             if (playbackState.isPreCount || playbackState.isInterlude)
             {
-                const float cueWidth = std::min(480.0f, fullBounds.getWidth() - 48.0f);
-                const float cueHeight = 68.0f;
+                const float cueWidth = std::min(460.0f, fullBounds.getWidth() - 48.0f);
+                const float cueHeight = 66.0f;
                 const float cueY = std::max(40.0f, fullBounds.getY() + (renderCtx.isRecording ? 48.0f : 38.0f));
 
                 const juce::Rectangle<float> cueArea(
@@ -182,12 +201,8 @@ void KaraokeView::paint(juce::Graphics& g)
                     cueHeight);
 
                 const auto label = playbackState.isPreCount
-                    ? (playbackState.countdownSeconds <= 5.0
-                           ? juce::String::fromUTF8("准备进唱")
-                           : juce::String::fromUTF8("前奏等待"))
-                    : (playbackState.countdownSeconds <= 5.0
-                           ? juce::String::fromUTF8("间奏倒数")
-                           : juce::String::fromUTF8("间奏"));
+                    ? juce::String::fromUTF8("准备进唱")
+                    : juce::String::fromUTF8("间奏倒数");
 
                 paintCountdownCue(g, cueArea, label, playbackState.countdownSeconds, playbackState.interludeTotalSec, playbackState.isPreCount);
             }
@@ -247,7 +262,7 @@ void KaraokeView::paintScrollingLayout(juce::Graphics& g, juce::Rectangle<float>
     const float textAreaWidth = std::max(200.0f, contentArea.getWidth() - horizontalMargin * 2.0f);
     // 为放大的正在演唱行预留更舒展的纵向呼吸空间
     const float rowStep = settings.fontSize * std::max(1.38f, settings.lineSpacing * 1.08f);
-    const float centerY = contentArea.getCentreY() + (playbackState.isPreCount ? rowStep * 0.28f : 0.0f);
+    const float centerY = contentArea.getCentreY() + (playbackState.isBeforeFirstLine ? rowStep * 0.24f : 0.0f);
 
     const int activeSingableIdx = mapRawIndexToSingable(playbackState.currentIndex);
     const int nextSingableIdx = mapRawIndexToSingable(playbackState.nextSingableIndex);
@@ -266,7 +281,7 @@ void KaraokeView::paintScrollingLayout(juce::Graphics& g, juce::Rectangle<float>
         const float dist = static_cast<float>(std::abs(relOffset));
         const auto& line = document.lines[static_cast<size_t>(singableIndices[static_cast<size_t>(sIdx)])];
 
-        const bool isActiveHero = (!playbackState.isPreCount && sIdx == activeSingableIdx);
+        const bool isActiveHero = (!playbackState.isBeforeFirstLine && sIdx == activeSingableIdx);
 
         if (isActiveHero && dist < 0.75f)
         {
@@ -288,7 +303,7 @@ void KaraokeView::paintScrollingLayout(juce::Graphics& g, juce::Rectangle<float>
             juce::Colour colour = mutedPreviewCol;
             bool showTag = false;
 
-            if (playbackState.isPreCount && sIdx == 0)
+            if (playbackState.isBeforeFirstLine && sIdx == 0)
             {
                 scale = 0.92f;
                 alpha = 0.94f;
@@ -296,7 +311,7 @@ void KaraokeView::paintScrollingLayout(juce::Graphics& g, juce::Rectangle<float>
                 colour = settings.isLightTheme()
                     ? juce::Colour(0xFF1E293B)
                     : settings.unsungColour.interpolatedWith(juce::Colours::white, 0.55f);
-                if (playbackState.countdownSeconds <= 3.0)
+                if (playbackState.isPreCount && playbackState.countdownSeconds <= 3.0)
                 {
                     const float pulse = 0.5f + 0.5f * std::sin(static_cast<float>(playbackState.countdownSeconds) * juce::MathConstants<float>::twoPi);
                     colour = colour.interpolatedWith(settings.highlightColour, 0.30f + 0.40f * pulse);
@@ -358,7 +373,7 @@ void KaraokeView::paintDualLineKtvLayout(juce::Graphics& g, juce::Rectangle<floa
     bool topIsHero = false;
     bool bottomIsHero = false;
 
-    if (playbackState.isPreCount || activeSingableIdx < 0)
+    if (playbackState.isBeforeFirstLine || activeSingableIdx < 0)
     {
         topLineSingable = (totalSingable > 0) ? 0 : -1;
         bottomLineSingable = (totalSingable > 1) ? 1 : -1;
@@ -454,7 +469,23 @@ void KaraokeView::drawHeroKaraokeLine(juce::Graphics& g,
 
     g.setFont(font);
 
-    // 底层：正在演唱行的未唱文字颜色明显比周围预览句更亮、对比度更高
+    // 模式 1：整行直接全亮（无扫色，不受逐字误差干扰，也用于未打轴纯文本手动翻页模式）
+    const bool wholeLineHighlight = (settings.highlightMode == HighlightMode::WholeLine) || (!line.hasTimestamp);
+    if (wholeLineHighlight)
+    {
+        if (!isLight)
+        {
+            g.setColour(accentColour.withAlpha(0.24f * alpha));
+            g.drawText(line.text, rowBounds.translated(0.0f, 2.0f), juce::Justification::centred, false);
+            g.drawText(line.text, rowBounds.translated(0.0f, -1.0f), juce::Justification::centred, false);
+        }
+        g.setColour(accentColour.withAlpha(alpha));
+        g.drawText(line.text, rowBounds, juce::Justification::centred, false);
+        drawBreathCueMarkers(g, line.text, font, textStartX, rowBounds, alpha);
+        return;
+    }
+
+    // 模式 2 / 3：底层未唱明亮色 + 顶层双层裁剪高亮扫色
     const auto activeUnsungCol = isLight
         ? juce::Colour(0xFF1E293B)
         : settings.unsungColour.interpolatedWith(juce::Colours::white, 0.76f);

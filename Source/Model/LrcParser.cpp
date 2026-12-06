@@ -29,10 +29,177 @@ int findNextNonEmptyLine(const std::vector<LyricLine>& lines, int startIndex)
 {
     for (int i = std::max(0, startIndex); i < static_cast<int>(lines.size()); ++i)
     {
-        if (lines[static_cast<size_t>(i)].text.trim().isNotEmpty())
+        const auto& l = lines[static_cast<size_t>(i)];
+        if (l.hasTimestamp && l.timeSeconds >= 0.0 && l.text.trim().isNotEmpty())
             return i;
     }
     return -1;
+}
+
+bool tryParseSectionHeaderLine(const juce::String& rawLine, juce::String& outSectionName)
+{
+    auto s = rawLine.trim();
+    if (s.isEmpty() || s.length() > 24)
+        return false;
+
+    // 剥离外层括号与末尾冒号
+    auto stripWrapper = [](juce::String t) {
+        t = t.trim();
+        const char* pairs[][2] = { { "[", "]" }, { "(", ")" }, { "【", "】" }, { "（", "）" } };
+        for (const auto& p : pairs)
+        {
+            const auto open = juce::String::fromUTF8(p[0]);
+            const auto close = juce::String::fromUTF8(p[1]);
+            if (t.startsWith(open) && t.endsWith(close) && t.length() > open.length() + close.length())
+                t = t.substring(open.length(), t.length() - close.length()).trim();
+        }
+        while (t.endsWith(":") || t.endsWith(juce::String::fromUTF8("：")))
+            t = t.dropLastCharacters(1).trim();
+        return t;
+    };
+
+    const auto cleaned = stripWrapper(s);
+    if (cleaned.isEmpty() || cleaned.length() > 16)
+        return false;
+
+    const auto lower = cleaned.toLowerCase();
+    const char* keywords[] = {
+        "主歌", "副歌", "桥段", "前奏", "间奏", "尾声", "过渡", "导歌", "尾奏", "说唱", "高潮",
+        "verse", "chorus", "pre-chorus", "prechorus", "bridge", "intro", "outro", "interlude", "hook", "rap", "solo"
+    };
+
+    for (const char* kw : keywords)
+    {
+        const auto k = juce::String::fromUTF8(kw);
+        if (lower == k || lower.startsWith(k + " ") || lower.startsWith(k + "1") || lower.startsWith(k + "2")
+            || lower.startsWith(k + "3") || lower.startsWith(k + "a") || lower.startsWith(k + "b")
+            || lower.startsWith(k + "c") || lower.startsWith(k + "-"))
+        {
+            outSectionName = cleaned;
+            return true;
+        }
+    }
+    return false;
+}
+
+bool tryStripLeadingSingerPrefix(juce::String& text, SingerGroup& outGroup)
+{
+    struct PrefixMap
+    {
+        const char* prefix;
+        SingerGroup group;
+    };
+
+    const PrefixMap maps[] = {
+        { "主唱：", SingerGroup::Lead }, { "主唱:", SingerGroup::Lead }, { "Lead:", SingerGroup::Lead },
+        { "合唱：", SingerGroup::Chorus }, { "合唱:", SingerGroup::Chorus }, { "合：", SingerGroup::Chorus },
+        { "合:", SingerGroup::Chorus }, { "和声：", SingerGroup::Chorus }, { "Chorus:", SingerGroup::Chorus },
+        { "男声：", SingerGroup::Male }, { "男声:", SingerGroup::Male }, { "男：", SingerGroup::Male }, { "男:", SingerGroup::Male },
+        { "女声：", SingerGroup::Female }, { "女声:", SingerGroup::Female }, { "女：", SingerGroup::Female }, { "女:", SingerGroup::Female }
+    };
+
+    const auto trimmed = text.trimStart();
+    for (const auto& m : maps)
+    {
+        const auto p = juce::String::fromUTF8(m.prefix);
+        if (trimmed.startsWithIgnoreCase(p))
+        {
+            outGroup = m.group;
+            text = trimmed.substring(p.length()).trimStart();
+            return true;
+        }
+    }
+    return false;
+}
+
+juce::String stripLeadingLineNumber(const juce::String& line)
+{
+    auto t = line.trimStart();
+    int i = 0;
+    while (i < t.length() && juce::CharacterFunctions::isDigit(t[i]))
+        ++i;
+
+    if (i > 0 && i <= 3 && i < t.length())
+    {
+        const auto rest = t.substring(i);
+        if (rest.startsWith(".") || rest.startsWith(")") || rest.startsWith(juce::String::fromUTF8("、"))
+            || rest.startsWith(juce::String::fromUTF8("．")))
+        {
+            const int skip = rest.startsWith(juce::String::fromUTF8("、"))
+                ? juce::String::fromUTF8("、").length()
+                : (rest.startsWith(juce::String::fromUTF8("．")) ? juce::String::fromUTF8("．").length() : 1);
+            return rest.substring(skip).trimStart();
+        }
+    }
+    return t;
+}
+
+juce::String extractTrailingNote(juce::String& text)
+{
+    const char* pairs[][2] = { { "（", "）" }, { "(", ")" }, { "【", "】" } };
+    for (const auto& p : pairs)
+    {
+        const auto open = juce::String::fromUTF8(p[0]);
+        const auto close = juce::String::fromUTF8(p[1]);
+        if (text.endsWith(close))
+        {
+            const int openIdx = text.lastIndexOf(open);
+            if (openIdx > 0)
+            {
+                const auto candidate = text.substring(openIdx + open.length(), text.length() - close.length()).trim();
+                if (candidate.isNotEmpty() && candidate.length() <= 14)
+                {
+                    text = text.substring(0, openIdx).trimEnd();
+                    return candidate;
+                }
+            }
+        }
+    }
+    return {};
+}
+
+juce::StringArray splitLongLyricLine(const juce::String& line, int maxChars)
+{
+    juce::StringArray out;
+    auto remaining = line.trim();
+    if (remaining.length() <= maxChars)
+    {
+        if (remaining.isNotEmpty())
+            out.add(remaining);
+        return out;
+    }
+
+    const juce::String splitMarks = juce::String::fromUTF8("，。；！？、,; ");
+    while (remaining.length() > maxChars)
+    {
+        int bestSplit = -1;
+        const int searchStart = std::max(4, maxChars / 2);
+        const int searchEnd = std::min(remaining.length() - 1, maxChars + 3);
+
+        for (int i = searchEnd; i >= searchStart; --i)
+        {
+            if (splitMarks.containsChar(remaining[i]))
+            {
+                bestSplit = i;
+                break;
+            }
+        }
+
+        if (bestSplit < 0)
+            bestSplit = maxChars;
+
+        const auto part = remaining.substring(0, bestSplit).trim();
+        if (part.isNotEmpty())
+            out.add(part);
+
+        const int nextStart = splitMarks.containsChar(remaining[bestSplit]) ? (bestSplit + 1) : bestSplit;
+        remaining = remaining.substring(nextStart).trim();
+    }
+
+    if (remaining.isNotEmpty())
+        out.add(remaining);
+
+    return out;
 }
 
 // 解析行首扩展元标记：{sec:副歌}{grp:lead}{note:渐强}
@@ -63,6 +230,8 @@ juce::String extractStudioDirectives(const juce::String& input,
             outGroup = singerGroupFromTag(val);
         else if (key == "note" || key == "cue")
             outNote = val;
+        else if (key == "end")
+            ; // 预留由外层读取
         else
             break;
 
@@ -463,6 +632,20 @@ juce::String LrcParser::formatSrtTimestamp(double seconds)
 
 void LrcParser::sortLines(std::vector<LyricLine>& lines)
 {
+    // 若包含未打轴纯文本行（hasTimestamp == false），仅将已打轴行排在前面或保持原相对顺序，避免打乱未打点歌词顺序
+    bool allTimed = true;
+    for (const auto& l : lines)
+    {
+        if (!l.hasTimestamp)
+        {
+            allTimed = false;
+            break;
+        }
+    }
+
+    if (!allTimed)
+        return;
+
     std::stable_sort(lines.begin(), lines.end(), [](const LyricLine& a, const LyricLine& b) {
         return a.timeSeconds < b.timeSeconds;
     });
@@ -568,6 +751,7 @@ LrcDocument LrcParser::parse(const juce::String& lrcText, const juce::String& fi
         }
 
         std::vector<double> leadingTimestamps;
+        bool isUntimedMarker = false;
         int pos = 0;
 
         while (pos < line.length() && line[pos] == '[')
@@ -579,7 +763,11 @@ LrcDocument LrcParser::parse(const juce::String& lrcText, const juce::String& fi
             const auto tagContent = line.substring(pos + 1, closePos).trim();
             double parsedTime = 0.0;
 
-            if (parseTimestamp(tagContent, parsedTime))
+            if (tagContent == "--:--.---" || tagContent == "--:--.--")
+            {
+                isUntimedMarker = true;
+            }
+            else if (parseTimestamp(tagContent, parsedTime))
             {
                 leadingTimestamps.push_back(parsedTime);
             }
@@ -609,13 +797,60 @@ LrcDocument LrcParser::parse(const juce::String& lrcText, const juce::String& fi
                 ++pos;
         }
 
+        if (isUntimedMarker && leadingTimestamps.empty())
+        {
+            juce::String section;
+            SingerGroup group = SingerGroup::None;
+            juce::String note;
+            const auto body = extractStudioDirectives(line.substring(pos), section, group, note);
+
+            LyricLine entry;
+            entry.timeSeconds = -1.0;
+            entry.hasTimestamp = false;
+            entry.section = section.isNotEmpty() ? section : pendingSection;
+            pendingSection.clear();
+            entry.group = group;
+            entry.vocalNote = note;
+            entry.text = body.trim();
+            if (entry.text.isNotEmpty())
+                doc.lines.push_back(std::move(entry));
+            continue;
+        }
+
         if (!leadingTimestamps.empty())
         {
             juce::String section;
             SingerGroup group = SingerGroup::None;
             juce::String note;
 
-            const auto bodyAfterDirectives = extractStudioDirectives(line.substring(pos), section, group, note);
+            // 支持提取扩展句尾标记 {end:mm:ss.xxx}
+            auto bodyStr = line.substring(pos).trimStart();
+            double explicitEnd = -1.0;
+            while (bodyStr.startsWithChar('{'))
+            {
+                const int cb = bodyStr.indexOfChar('}');
+                if (cb < 0)
+                    break;
+                const auto inner = bodyStr.substring(1, cb).trim();
+                const int colon = inner.indexOfChar(':');
+                if (colon <= 0)
+                    break;
+                const auto key = inner.substring(0, colon).trim().toLowerCase();
+                const auto val = inner.substring(colon + 1).trim();
+                if (key == "sec" || key == "section")
+                    section = val;
+                else if (key == "grp" || key == "group" || key == "singer")
+                    group = singerGroupFromTag(val);
+                else if (key == "note" || key == "cue")
+                    note = val;
+                else if (key == "end")
+                    parseTimestamp(val, explicitEnd);
+                else
+                    break;
+                bodyStr = bodyStr.substring(cb + 1).trimStart();
+            }
+
+            const auto bodyAfterDirectives = bodyStr;
 
             if (section.isEmpty() && pendingSection.isNotEmpty())
             {
@@ -628,6 +863,8 @@ LrcDocument LrcParser::parse(const juce::String& lrcText, const juce::String& fi
                 const double t = leadingTimestamps[idx];
                 LyricLine entry;
                 entry.timeSeconds = t;
+                entry.endSeconds = (idx == 0) ? explicitEnd : -1.0;
+                entry.hasTimestamp = true;
                 entry.section = (idx == 0) ? section : juce::String();
                 entry.group = group;
                 entry.vocalNote = note;
@@ -671,8 +908,121 @@ LrcDocument LrcParser::parse(const juce::String& lrcText, const juce::String& fi
         doc.detectedFormat = juce::String::fromUTF8("YRC 逐字");
     else if (sawEnhancedWord || doc.hasAnyWordTiming())
         doc.detectedFormat = juce::String::fromUTF8("增强逐字 LRC");
+    else if (!doc.hasAnyTimedLine() && !doc.lines.empty())
+        doc.detectedFormat = juce::String::fromUTF8("纯文本(待敲点)");
     else
         doc.detectedFormat = juce::String::fromUTF8("标准 LRC");
+
+    return doc;
+}
+
+LrcDocument LrcParser::parseAndFormatPlainText(const juce::String& rawText,
+                                               const PlainTextFormatOptions& options)
+{
+    // 如果粘贴文本本身已带 LRC / SRT / YRC 时间戳，直接走标准时间轴解析
+    auto timedAttempt = parse(rawText, juce::String::fromUTF8("粘贴歌词.lrc"));
+    if (timedAttempt.hasAnyTimedLine())
+        return timedAttempt;
+
+    LrcDocument doc;
+    doc.sourceFileName = juce::String::fromUTF8("粘贴歌词.txt");
+    doc.detectedFormat = juce::String::fromUTF8("纯文本(待敲点)");
+
+    juce::StringArray rawLines;
+    rawLines.addLines(rawText);
+
+    juce::String pendingSection;
+    SingerGroup currentGroup = SingerGroup::None;
+
+    for (const auto& rawLine : rawLines)
+    {
+        // 清理多余制表符、全角空格与首尾空白
+        auto cleaned = rawLine.replace("\t", " ")
+                              .replace(juce::String::fromUTF8("　"), " ")
+                              .trim();
+        if (cleaned.isEmpty())
+            continue;
+
+        // 跳过纯分隔符行（如 --- / ===）
+        if (cleaned.containsOnly("-=_*~·• "))
+            continue;
+
+        // 提取常见头部信息（歌名/歌手/作词/作曲）
+        if (doc.lines.empty())
+        {
+            if (cleaned.startsWith(juce::String::fromUTF8("歌名：")) || cleaned.startsWith(juce::String::fromUTF8("歌名:")))
+            {
+                doc.metadata.title = cleaned.fromFirstOccurrenceOf(":", false, false)
+                                         .fromFirstOccurrenceOf(juce::String::fromUTF8("："), false, false).trim();
+                if (doc.metadata.title.isEmpty())
+                    doc.metadata.title = cleaned.substring(3).trim();
+                continue;
+            }
+            if (cleaned.startsWith(juce::String::fromUTF8("歌手：")) || cleaned.startsWith(juce::String::fromUTF8("演唱：")))
+            {
+                doc.metadata.artist = cleaned.substring(3).trim();
+                continue;
+            }
+        }
+
+        // 识别段落标题行（如 主歌 / [副歌] / Verse 1 / Chorus）
+        juce::String detectedSec;
+        if (tryParseSectionHeaderLine(cleaned, detectedSec))
+        {
+            pendingSection = detectedSec;
+            continue;
+        }
+
+        // 去除行首序号（1. / 01、）
+        cleaned = stripLeadingLineNumber(cleaned);
+
+        // 合并连续多余空格
+        while (cleaned.contains("  "))
+            cleaned = cleaned.replace("  ", " ");
+
+        // 识别行首歌手分工前缀（主唱：/ 合唱：/ 男：/ 女：）
+        SingerGroup lineGroup = currentGroup;
+        if (tryStripLeadingSingerPrefix(cleaned, lineGroup))
+            currentGroup = lineGroup;
+
+        if (cleaned.isEmpty())
+            continue;
+
+        // 提取行尾括号内的唱法批注
+        juce::String note;
+        if (options.extractParentheticalNotes)
+            note = extractTrailingNote(cleaned);
+
+        if (cleaned.isEmpty())
+            continue;
+
+        // 智能长句断行
+        juce::StringArray pieces;
+        if (options.autoSplitLongLines && cleaned.length() > std::max(8, options.maxCharsPerLine))
+            pieces = splitLongLyricLine(cleaned, std::max(8, options.maxCharsPerLine));
+        else
+            pieces.add(cleaned);
+
+        for (int i = 0; i < pieces.size(); ++i)
+        {
+            LyricLine entry;
+            entry.timeSeconds = -1.0;
+            entry.endSeconds = -1.0;
+            entry.hasTimestamp = false;
+            entry.text = pieces[i].trim();
+            entry.group = lineGroup;
+            if (i == 0 && pendingSection.isNotEmpty())
+            {
+                entry.section = pendingSection;
+                pendingSection.clear();
+            }
+            if (i == 0 && note.isNotEmpty())
+                entry.vocalNote = note;
+
+            if (entry.text.isNotEmpty())
+                doc.lines.push_back(std::move(entry));
+        }
+    }
 
     return doc;
 }
@@ -693,7 +1043,10 @@ juce::String LrcParser::serialize(const LrcDocument& doc)
 
     for (const auto& line : sortedLines)
     {
-        output << "[" << formatTimestamp(line.timeSeconds, true) << "]";
+        if (line.hasTimestamp && line.timeSeconds >= 0.0)
+            output << "[" << formatTimestamp(line.timeSeconds, true) << "]";
+        else
+            output << "[--:--.---]";
 
         if (line.section.isNotEmpty())
             output << "{sec:" << line.section << "}";
@@ -701,6 +1054,8 @@ juce::String LrcParser::serialize(const LrcDocument& doc)
             output << "{grp:" << singerGroupToTag(line.group) << "}";
         if (line.vocalNote.isNotEmpty())
             output << "{note:" << line.vocalNote << "}";
+        if (line.hasTimestamp && line.endSeconds > line.timeSeconds)
+            output << "{end:" << formatTimestamp(line.endSeconds, true) << "}";
 
         if (line.hasWordTiming())
         {
@@ -751,49 +1106,64 @@ juce::String LrcParser::serializeSrt(const LrcDocument& doc)
     return output;
 }
 
-LyricPlaybackState LrcParser::evaluatePlayback(const std::vector<LyricLine>& lines, double effectiveTimeSeconds)
+LyricPlaybackState LrcParser::evaluatePlayback(const std::vector<LyricLine>& lines,
+                                               double effectiveTimeSeconds,
+                                               double cueWindowSeconds)
 {
     LyricPlaybackState state;
     if (lines.empty())
         return state;
 
+    const double safeCueWindow = std::clamp(cueWindowSeconds, 1.0, 6.0);
     const int firstSingable = findNextNonEmptyLine(lines, 0);
     if (firstSingable < 0)
         return state;
 
     const double firstTime = lines[static_cast<size_t>(firstSingable)].timeSeconds;
 
+    // 情况 1：第一句开唱前（仅当前奏 >= 2s 且进入临唱倒数窗口时，才弹出「前奏后进主歌」倒数）
     if (effectiveTimeSeconds < firstTime)
     {
+        const double remaining = std::max(0.0, firstTime - effectiveTimeSeconds);
         state.currentIndex = -1;
         state.nextSingableIndex = firstSingable;
         state.lineProgress = 0.0;
-        state.isPreCount = true;
-        state.countdownSeconds = std::max(0.0, firstTime - effectiveTimeSeconds);
-        state.interludeTotalSec = std::max(firstTime, kInterludeThresholdSeconds);
+        state.isBeforeFirstLine = true;
+        state.countdownSeconds = remaining;
+        state.interludeTotalSec = firstTime;
+        state.isPreCount = (firstTime >= kMinIntroForPreCountSeconds && remaining <= safeCueWindow);
         return state;
     }
 
-    int activeIdx = 0;
-    auto it = std::upper_bound(
-        lines.begin(),
-        lines.end(),
-        effectiveTimeSeconds,
-        [](double t, const LyricLine& line) { return t < line.timeSeconds; });
+    // 仅在有效时间戳行中查找当前激活行（兼容部分已敲点、部分待敲点的混合状态）
+    int activeIdx = -1;
+    for (int i = 0; i < static_cast<int>(lines.size()); ++i)
+    {
+        const auto& l = lines[static_cast<size_t>(i)];
+        if (!l.hasTimestamp || l.timeSeconds < 0.0)
+            continue;
 
-    if (it != lines.begin())
-        activeIdx = static_cast<int>(std::distance(lines.begin(), it)) - 1;
+        if (l.timeSeconds <= effectiveTimeSeconds)
+            activeIdx = i;
+        else
+            break;
+    }
+
+    if (activeIdx < 0)
+        return state;
 
     const auto& activeLine = lines[static_cast<size_t>(activeIdx)];
     const int nextSingable = findNextNonEmptyLine(lines, activeIdx + 1);
     state.nextSingableIndex = nextSingable;
 
+    // 情况 2：显式空行休止符（仅当休止空档 >= 4s 且进入下一句临唱窗口时弹出间奏倒数）
     if (activeLine.text.trim().isEmpty())
     {
         int prevSingable = -1;
         for (int i = activeIdx - 1; i >= 0; --i)
         {
-            if (lines[static_cast<size_t>(i)].text.trim().isNotEmpty())
+            const auto& prev = lines[static_cast<size_t>(i)];
+            if (prev.hasTimestamp && prev.text.trim().isNotEmpty())
             {
                 prevSingable = i;
                 break;
@@ -805,9 +1175,11 @@ LyricPlaybackState LrcParser::evaluatePlayback(const std::vector<LyricLine>& lin
         if (nextSingable >= 0)
         {
             const double nextTime = lines[static_cast<size_t>(nextSingable)].timeSeconds;
-            state.isInterlude = true;
-            state.countdownSeconds = std::max(0.0, nextTime - effectiveTimeSeconds);
-            state.interludeTotalSec = std::max(0.1, nextTime - activeLine.timeSeconds);
+            const double silentGap = std::max(0.0, nextTime - activeLine.timeSeconds);
+            const double remaining = std::max(0.0, nextTime - effectiveTimeSeconds);
+            state.countdownSeconds = remaining;
+            state.interludeTotalSec = silentGap;
+            state.isInterlude = (silentGap >= kMinSilentInterludeSeconds && remaining <= safeCueWindow);
         }
         else
         {
@@ -819,46 +1191,50 @@ LyricPlaybackState LrcParser::evaluatePlayback(const std::vector<LyricLine>& lin
     state.currentIndex = activeIdx;
     const double lineStart = activeLine.timeSeconds;
 
-    if (activeIdx + 1 < static_cast<int>(lines.size()))
+    // 情况 3：存在后续有效歌词行
+    if (nextSingable >= 0)
     {
-        const double nextRawTime = lines[static_cast<size_t>(activeIdx + 1)].timeSeconds;
+        const double nextSingTime = lines[static_cast<size_t>(nextSingable)].timeSeconds;
 
-        if (nextSingable >= 0)
+        // 确定本句真实的唱完结束时间 sweepEnd：
+        // 1) 逐字时间戳末字结束时间；2) 显式 endSeconds（SRT 或敲点按 E 标记）；3) 下一个空行休止符；4) 按字数自然推算
+        double sweepEnd = nextSingTime;
+        if (activeLine.hasWordTiming())
         {
-            const double nextSingTime = lines[static_cast<size_t>(nextSingable)].timeSeconds;
-            const double singGap = std::max(0.001, nextSingTime - lineStart);
-
-            if (singGap > kInterludeThresholdSeconds && activeIdx + 1 == nextSingable)
-            {
-                double sweepEnd = lineStart + std::max(0.5, std::min(singGap - 0.5, estimateNaturalSingDuration(activeLine.text)));
-                if (activeLine.hasWordTiming())
-                    sweepEnd = std::clamp(activeLine.words.back().endSeconds, lineStart + 0.2, nextSingTime - 0.2);
-                else if (activeLine.endSeconds > lineStart)
-                    sweepEnd = std::clamp(activeLine.endSeconds, lineStart + 0.2, nextSingTime - 0.2);
-
-                state.currentLineEndSec = sweepEnd;
-                const double remainingToNext = std::max(0.0, nextSingTime - effectiveTimeSeconds);
-
-                state.lineProgress = std::clamp((effectiveTimeSeconds - lineStart) / std::max(0.1, sweepEnd - lineStart), 0.0, 1.0);
-
-                if (effectiveTimeSeconds >= sweepEnd || remainingToNext <= kInterludeThresholdSeconds)
-                {
-                    state.isInterlude = true;
-                    state.countdownSeconds = remainingToNext;
-                    state.interludeTotalSec = std::max(0.1, nextSingTime - sweepEnd);
-                }
-                return state;
-            }
+            sweepEnd = std::clamp(activeLine.words.back().endSeconds, lineStart + 0.15, nextSingTime);
+        }
+        else if (activeLine.endSeconds > lineStart)
+        {
+            sweepEnd = std::clamp(activeLine.endSeconds, lineStart + 0.15, nextSingTime);
+        }
+        else if (activeIdx + 1 < nextSingable && lines[static_cast<size_t>(activeIdx + 1)].hasTimestamp)
+        {
+            sweepEnd = std::clamp(lines[static_cast<size_t>(activeIdx + 1)].timeSeconds, lineStart + 0.15, nextSingTime);
+        }
+        else if (nextSingTime - lineStart > kMinSilentInterludeSeconds + 1.5)
+        {
+            sweepEnd = std::min(nextSingTime, lineStart + estimateNaturalSingDuration(activeLine.text));
         }
 
-        const double effectiveEnd = (activeLine.endSeconds > lineStart && activeLine.endSeconds < nextRawTime)
-            ? activeLine.endSeconds
-            : nextRawTime;
-        state.currentLineEndSec = effectiveEnd;
-        state.lineProgress = std::clamp((effectiveTimeSeconds - lineStart) / std::max(0.05, effectiveEnd - lineStart), 0.0, 1.0);
+        const double silentGap = std::max(0.0, nextSingTime - sweepEnd);
+        const double remainingToNext = std::max(0.0, nextSingTime - effectiveTimeSeconds);
+
+        state.currentLineEndSec = sweepEnd;
+        state.lineProgress = std::clamp((effectiveTimeSeconds - lineStart) / std::max(0.05, sweepEnd - lineStart), 0.0, 1.0);
+
+        // 仅当本句唱完后的真实静音空档 >= 4s，且已唱完本句并进入下一句开唱前的临唱窗口，才弹出间奏倒数！
+        if (silentGap >= kMinSilentInterludeSeconds
+            && effectiveTimeSeconds >= sweepEnd
+            && remainingToNext <= safeCueWindow)
+        {
+            state.isInterlude = true;
+            state.countdownSeconds = remainingToNext;
+            state.interludeTotalSec = silentGap;
+        }
         return state;
     }
 
+    // 情况 4：最后一句歌词
     double lastEnd = lineStart + estimateNaturalSingDuration(activeLine.text);
     if (activeLine.hasWordTiming())
         lastEnd = std::max(lineStart + 0.5, activeLine.words.back().endSeconds);

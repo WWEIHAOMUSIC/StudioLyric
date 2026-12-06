@@ -15,7 +15,8 @@ enum class LayoutMode : int
 enum class HighlightMode : int
 {
     WordByWord = 0,    // 逐字精确高亮（无逐字时间戳时自动降级为行级平滑扫色）
-    LineSweep = 1      // 强制行级平滑扫色
+    LineSweep = 1,     // 整行从左到右平滑扫色
+    WholeLine = 2      // 整行直接全亮（无扫色，彻底避免逐字/节奏误差干扰）
 };
 
 enum class BackgroundMode : int
@@ -163,7 +164,7 @@ struct AppearanceSettings
         s.layoutMode = static_cast<LayoutMode>(
             std::clamp(xml->getIntAttribute("layoutMode", 0), 0, 1));
         s.highlightMode = static_cast<HighlightMode>(
-            std::clamp(xml->getIntAttribute("highlightMode", 0), 0, 1));
+            std::clamp(xml->getIntAttribute("highlightMode", 0), 0, 2));
         s.mirrorHorizontal = xml->getBoolAttribute("mirrorHorizontal", false);
         s.showSidebar = xml->getBoolAttribute("showSidebar", true);
         s.showBeatCountdown = xml->getBoolAttribute("showBeatCountdown", true);

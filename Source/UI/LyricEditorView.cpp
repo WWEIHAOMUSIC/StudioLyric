@@ -304,7 +304,10 @@ juce::Component* LyricEditorView::refreshComponentForCell(int rowNumber, int col
     };
 
     if (columnId == kTimeCol)
-        return makeOrReuseTextCell(EditableField::Timestamp, LrcParser::formatTimestamp(line.timeSeconds, true));
+    {
+        const auto timeStr = line.hasTimestamp ? LrcParser::formatTimestamp(line.timeSeconds, true) : juce::String("--:--.---");
+        return makeOrReuseTextCell(EditableField::Timestamp, timeStr);
+    }
     if (columnId == kSectionCol)
         return makeOrReuseTextCell(EditableField::Section, line.section);
     if (columnId == kTextCol)
@@ -353,8 +356,10 @@ void LyricEditorView::updateRowField(int rowNumber, EditableField field, const j
             double parsedSec = 0.0;
             if (LrcParser::parseTimestamp(newValue, parsedSec))
             {
-                const double delta = std::max(0.0, parsedSec) - line.timeSeconds;
+                const double oldBase = line.hasTimestamp ? line.timeSeconds : std::max(0.0, parsedSec);
+                const double delta = std::max(0.0, parsedSec) - oldBase;
                 line.timeSeconds = std::max(0.0, parsedSec);
+                line.hasTimestamp = true;
                 for (auto& w : line.words)
                 {
                     w.startSeconds = std::max(0.0, w.startSeconds + delta);
@@ -405,10 +410,11 @@ void LyricEditorView::nudgeRowTime(int rowNumber, double deltaSeconds)
         return;
 
     auto& line = document.lines[static_cast<size_t>(rowNumber)];
-    const double oldT = line.timeSeconds;
+    const double oldT = line.hasTimestamp ? line.timeSeconds : 0.0;
     const double newT = std::max(0.0, oldT + deltaSeconds);
     const double actualDelta = newT - oldT;
     line.timeSeconds = newT;
+    line.hasTimestamp = true;
     for (auto& w : line.words)
     {
         w.startSeconds = std::max(0.0, w.startSeconds + actualDelta);
@@ -424,8 +430,9 @@ void LyricEditorView::stampRowToCurrentTime(int rowNumber)
 
     auto& line = document.lines[static_cast<size_t>(rowNumber)];
     const double nowSec = getCurrentPlayTime ? std::max(0.0, getCurrentPlayTime()) : 0.0;
-    const double delta = nowSec - line.timeSeconds;
+    const double delta = line.hasTimestamp ? (nowSec - line.timeSeconds) : 0.0;
     line.timeSeconds = nowSec;
+    line.hasTimestamp = true;
     for (auto& w : line.words)
     {
         w.startSeconds = std::max(0.0, w.startSeconds + delta);

@@ -65,7 +65,8 @@ struct WordSpan
 struct LyricLine
 {
     double timeSeconds = 0.0;
-    double endSeconds = -1.0;      // 可选显式结束时间（SRT 字幕或空行休止符使用，<0 表示自动推算）
+    double endSeconds = -1.0;      // 可选显式结束时间（SRT / 敲点按 E 标记句尾使用，<0 表示自动推算）
+    bool hasTimestamp = true;      // false 表示粘贴导入的纯文本歌词（尚未敲点打轴）
     juce::String text;
     std::vector<WordSpan> words;   // 非空时启用逐字精确扫色
     SingerGroup group = SingerGroup::None;
@@ -73,6 +74,13 @@ struct LyricLine
     juce::String vocalNote;        // 唱法/呼吸批注（如 气声 / 渐强 / 高八度）
 
     bool hasWordTiming() const noexcept { return !words.empty(); }
+};
+
+struct PlainTextFormatOptions
+{
+    bool autoSplitLongLines = true;
+    int maxCharsPerLine = 18;
+    bool extractParentheticalNotes = true;
 };
 
 struct LrcMetadata
@@ -98,6 +106,14 @@ struct LrcDocument
                 return true;
         return false;
     }
+
+    bool hasAnyTimedLine() const noexcept
+    {
+        for (const auto& l : lines)
+            if (l.hasTimestamp && l.timeSeconds >= 0.0)
+                return true;
+        return false;
+    }
 };
 
 struct WordProgressResult
@@ -114,23 +130,30 @@ struct LyricPlaybackState
     int nextSingableIndex = -1;     // 下一句有效非空歌词索引
     double lineProgress = 0.0;      // 行级扫色进度 [0.0, 1.0]
     double currentLineEndSec = 0.0; // 当前行有效结束时间（供逐字进度兜底）
-    bool isPreCount = false;        // 是否处于第一句开唱前提示阶段
-    bool isInterlude = false;       // 是否处于两句间隔超过 5 秒的间奏阶段
+    bool isBeforeFirstLine = false; // 是否处于第一句歌词开始前（无论是否已进入倒数窗口）
+    bool isPreCount = false;        // 是否处于「前奏后进主歌」临唱倒数窗口内
+    bool isInterlude = false;       // 是否处于「真实间奏后开唱前」临唱倒数窗口内
     bool isFinished = false;        // 是否所有歌词已唱完
     double countdownSeconds = 0.0;  // 距离下一句（或第一句）开唱的剩余秒数
-    double interludeTotalSec = 0.0; // 当前前奏/间奏总时长
+    double interludeTotalSec = 0.0; // 当前前奏/间奏静音总时长
 };
 
 class LrcParser
 {
 public:
-    static constexpr double kInterludeThresholdSeconds = 5.0;
+    static constexpr double kMinIntroForPreCountSeconds = 2.0; // 前奏至少 2 秒才需要进主歌倒数
+    static constexpr double kMinSilentInterludeSeconds = 4.0;  // 上句唱完后的真实静音空档 >= 4 秒才算间奏
+    static constexpr double kDefaultCueWindowSeconds = 4.0;    // 默认仅在开唱前最后 4 秒（或 1 小节）弹出倒数
 
     // 自动识别 UTF-8（含 BOM）与中文 GB18030/GBK 兜底转码
     static juce::String decodeBytesWithFallback(const void* data, size_t sizeBytes);
 
-    // 兼容解析标准 LRC、逐字增强 LRC（<mm:ss.xx> / 行内 [mm:ss.xx]）、YRC 及 StudioLyric 扩展分组批注
+    // 兼容解析标准 LRC、逐字增强 LRC（<mm:ss.xx> / 行内 [mm:ss.xx]）、YRC、SRT 及扩展分组批注
     static LrcDocument parse(const juce::String& lrcText, const juce::String& fileName = {});
+
+    // 智能清洗并自动排版复制粘贴进来的纯文本歌词（自动识别段落、歌手角色、唱法批注并断行）
+    static LrcDocument parseAndFormatPlainText(const juce::String& rawText,
+                                               const PlainTextFormatOptions& options = {});
 
     // 序列化为标准 UTF-8 LRC（无损保留逐字时间、段落、歌手分组与声乐批注）
     static juce::String serialize(const LrcDocument& doc);
@@ -153,8 +176,10 @@ public:
     // 按时间戳升序稳定排序
     static void sortLines(std::vector<LyricLine>& lines);
 
-    // 计算播放状态（当前句、行级扫色进度、开唱/间奏倒计时）
-    static LyricPlaybackState evaluatePlayback(const std::vector<LyricLine>& lines, double effectiveTimeSeconds);
+    // 计算播放状态（当前句、行级扫色进度、精确前奏进主歌与间奏后开唱前倒数）
+    static LyricPlaybackState evaluatePlayback(const std::vector<LyricLine>& lines,
+                                               double effectiveTimeSeconds,
+                                               double cueWindowSeconds = kDefaultCueWindowSeconds);
 
     // 计算单行的逐字精确进度（含字内平滑插值）
     static WordProgressResult evaluateWordProgress(const LyricLine& line, double effectiveTimeSeconds, double fallbackLineEndSec);

@@ -69,6 +69,10 @@ target_sources(StudioLyric
         Source/UI/BoothWindow.cpp
         Source/UI/RemoteCastPopup.h
         Source/UI/RemoteCastPopup.cpp
+        Source/UI/PasteLyricsOverlay.h
+        Source/UI/PasteLyricsOverlay.cpp
+        Source/UI/TapSyncView.h
+        Source/UI/TapSyncView.cpp
 )
 
 target_include_directories(StudioLyric

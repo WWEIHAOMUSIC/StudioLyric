@@ -210,6 +210,7 @@ void RemoteSyncServer::updateLiveState(const KaraokeRenderContext& ctx)
         << ",\"sigNum\":" << ctx.timeSigNum
         << ",\"sigDen\":" << ctx.timeSigDen
         << ",\"offsetMs\":" << static_cast<int>(std::round(ctx.offsetMs))
+        << ",\"manualIdx\":" << ctx.manualSingableIndex
         << ",\"rev\":" << revSnapshot
         << "}";
 
@@ -415,7 +416,8 @@ std::string RemoteSyncServer::buildLyricsPayloadJson(const LrcDocument& doc,
             oss << ",";
         firstLine = false;
 
-        oss << "{\"t\":" << l.timeSeconds
+        oss << "{\"t\":" << (l.hasTimestamp ? l.timeSeconds : -1.0)
+            << ",\"timed\":" << (l.hasTimestamp ? "true" : "false")
             << ",\"end\":" << l.endSeconds
             << ",\"text\":\"" << jsonEscape(l.text) << "\""
             << ",\"sec\":\"" << jsonEscape(l.section) << "\""
@@ -508,14 +510,15 @@ html,body{width:100%;height:100%;overflow:hidden;font-family:-apple-system,"Ping
 <div id="ctrlBar">
   <button id="btnFontDown">A-</button>
   <button id="btnFontUp">A+</button>
+  <button id="btnWhole">整行亮</button>
   <button id="btnLayout">双行KTV</button>
   <button id="btnMirror">镜像</button>
   <button id="btnFull">全屏</button>
 </div>
 <script>
-let doc=null,app={},st={t:0,playing:false,rec:false,bpm:120,bar:1,beat:1,sigNum:4,sigDen:4,offsetMs:0,rev:0};
+let doc=null,app={},st={t:0,playing:false,rec:false,bpm:120,bar:1,beat:1,sigNum:4,sigDen:4,offsetMs:0,manualIdx:-1,rev:0};
 let lastFetchPerf=performance.now(),smoothT=0,loadedRev=0,totalDur=0;
-let localScale=1.0,localMirror=false,localLayoutOverride=null,ctrlTimer=null,wakeLock=null;
+let localScale=1.0,localMirror=false,localLayoutOverride=null,localWholeOverride=null,ctrlTimer=null,wakeLock=null;
 
 const stage=document.getElementById('stage'),linesWrap=document.getElementById('linesWrap'),
 emptyTip=document.getElementById('emptyTip'),recRing=document.getElementById('recRing'),
@@ -541,6 +544,11 @@ document.body.addEventListener('click',e=>{
 document.getElementById('btnFontDown').onclick=()=>{localScale=Math.max(0.55,localScale-0.1);applyTheme();};
 document.getElementById('btnFontUp').onclick=()=>{localScale=Math.min(1.8,localScale+0.1);applyTheme();};
 document.getElementById('btnMirror').onclick=e=>{localMirror=!localMirror;e.target.classList.toggle('on',localMirror);applyTheme();};
+document.getElementById('btnWhole').onclick=e=>{
+  const cur=localWholeOverride!==null?localWholeOverride:((app.hlMode||0)===2);
+  localWholeOverride=!cur;
+  e.target.classList.toggle('on',localWholeOverride);
+};
 document.getElementById('btnLayout').onclick=e=>{
   const cur=localLayoutOverride!==null?localLayoutOverride:(app.layout||0);
   localLayoutOverride=cur===0?1:0;
@@ -596,22 +604,35 @@ async function pollState(){
 
 function evalState(lines,t){
   const sing=lines.filter(l=>l.text&&l.text.trim().length>0);
-  if(!sing.length)return{sing,idx:-1,prog:0,pre:false,interlude:false,cd:0};
-  if(t<sing[0].t)return{sing,idx:-1,prog:0,pre:true,interlude:false,cd:sing[0].t-t};
+  if(!sing.length)return{sing,idx:-1,prog:0,beforeFirst:false,pre:false,interlude:false,cd:0,untimed:false};
+  const timedSing=sing.filter(l=>l.timed!==false&&l.t>=0);
+  if(!timedSing.length){
+    const mIdx=Math.max(0,Math.min(sing.length-1,(st.manualIdx>=0?st.manualIdx:0)));
+    return{sing,idx:mIdx,prog:1,beforeFirst:false,pre:false,interlude:false,cd:0,untimed:true};
+  }
+  const bpm=Math.max(20,st.bpm||120),sigNum=Math.max(2,Math.min(8,st.sigNum||4)),sigDen=Math.max(1,st.sigDen||4);
+  const beatSec=(60/bpm)*(4/sigDen);
+  const cueWin=(app.beatCount!==false)?Math.max(1.5,Math.min(5.0,sigNum*beatSec+0.12)):4.0;
+  if(t<timedSing[0].t){
+    const rem=Math.max(0,timedSing[0].t-t);
+    return{sing:timedSing,idx:-1,prog:0,beforeFirst:true,pre:(timedSing[0].t>=2.0&&rem<=cueWin),interlude:false,cd:rem,untimed:false};
+  }
   let idx=0;
-  for(let i=0;i<sing.length;i++){if(t>=sing[i].t)idx=i;else break;}
-  const cur=sing[idx],nxt=idx+1<sing.length?sing[idx+1]:null;
-  let endSec=cur.end>cur.t?cur.end:(nxt?nxt.t:cur.t+4.0);
+  for(let i=0;i<timedSing.length;i++){if(t>=timedSing[i].t)idx=i;else break;}
+  const cur=timedSing[idx],nxt=idx+1<timedSing.length?timedSing[idx+1]:null;
+  let endSec=nxt?nxt.t:cur.t+Math.max(2.2,Math.min(5.5,cur.text.length*0.3));
+  if(cur.words&&cur.words.length)endSec=Math.min(nxt?nxt.t:1e9,Math.max(cur.t+0.15,cur.words[cur.words.length-1].e));
+  else if(cur.end>cur.t)endSec=Math.min(nxt?nxt.t:1e9,cur.end);
+  else if(nxt&&nxt.t-cur.t>5.5)endSec=Math.min(nxt.t,cur.t+Math.max(2.2,Math.min(5.5,cur.text.length*0.3)));
+
   let interlude=false,cd=0;
   if(nxt){
-    const gap=nxt.t-cur.t;
-    if(gap>5.0){
-      const est=cur.words&&cur.words.length?cur.words[cur.words.length-1].e:(cur.end>cur.t?cur.end:cur.t+Math.min(gap-0.5,Math.max(2.2,cur.text.length*0.3)));
-      endSec=Math.min(nxt.t-0.1,Math.max(cur.t+0.5,est));
-      const rem=Math.max(0,nxt.t-t);
-      if(t>=endSec||rem<=5.0){interlude=true;cd=rem;}
-    }
+    const silentGap=Math.max(0,nxt.t-endSec);
+    const rem=Math.max(0,nxt.t-t);
+    if(silentGap>=4.0&&t>=endSec&&rem<=cueWin){interlude=true;cd=rem;}
   }
+  const wholeMode=localWholeOverride!==null?localWholeOverride:((app.hlMode||0)===2);
+  if(wholeMode)return{sing:timedSing,idx,prog:1,beforeFirst:false,pre:false,interlude,cd,untimed:false};
   let prog=Math.max(0,Math.min(1,(t-cur.t)/Math.max(0.05,endSec-cur.t)));
   if((app.hlMode||0)===0&&cur.words&&cur.words.length){
     const ws=cur.words;
@@ -625,7 +646,7 @@ function evalState(lines,t){
     }
     if(!found)prog=1;
   }
-  return{sing,idx,prog,pre:false,interlude,cd};
+  return{sing:timedSing,idx,prog,beforeFirst:false,pre:false,interlude,cd,untimed:false};
 }
 
 function buildHeroHtml(line,prog){
@@ -662,13 +683,13 @@ function render(){
     if(layout===1){
       const idx=ev.idx;
       let topIdx=-1,botIdx=-1,topHero=false,botHero=false;
-      if(ev.pre||idx<0){topIdx=0;botIdx=ev.sing.length>1?1:-1;}
+      if(ev.beforeFirst||idx<0){topIdx=0;botIdx=ev.sing.length>1?1:-1;}
       else if(idx%2===0){topIdx=idx;botIdx=idx+1<ev.sing.length?idx+1:-1;topHero=true;}
       else{botIdx=idx;topIdx=idx+1<ev.sing.length?idx+1:-1;botHero=true;}
       const mk=(i,h)=>i<0?'':(h?`<div class="lineRow hero">${buildHeroHtml(ev.sing[i],ev.prog)}</div>`:`<div class="lineRow next1"><div class="subText">${escHtml(ev.sing[i].text)}</div></div>`);
       html=mk(topIdx,topHero)+mk(botIdx,botHero);
     }else{
-      if(ev.pre){
+      if(ev.beforeFirst){
         html+=`<div class="lineRow next1" style="opacity:.92;transform:scale(.9)"><div class="subText" style="color:var(--active-base)">${escHtml(ev.sing[0].text)}</div></div>`;
         if(ev.sing.length>1)html+=`<div class="lineRow next2"><div class="subText">${escHtml(ev.sing[1].text)}</div></div>`;
       }else{
