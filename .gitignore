@@ -1,0 +1,16 @@
+# 构建输出与第三方 FetchContent 缓存
+build/
+cmake-build-*/
+out/
+
+# macOS 系统文件
+.DS_Store
+._*
+
+# 编辑器与 IDE 配置
+.vscode/
+.idea/
+*.xcodeproj/
+*.xcworkspace/
+*.xcuserstate
+*.user

@@ -1,0 +1,274 @@
+#include "SidebarPanel.h"
+#include "LookAndFeel.h"
+
+namespace studiolyric
+{
+
+SidebarPanel::SidebarPanel(std::function<void(const AppearanceSettings&)> onAppearanceChange,
+                           std::function<void(double)> onJumpToTime)
+    : onSettingsChanged(std::move(onAppearanceChange)),
+      onJumpRequested(std::move(onJumpToTime)),
+      sectionList("SectionList", this),
+      scrollModeBtn(juce::String::fromUTF8("多行滚动")),
+      ktvModeBtn(juce::String::fromUTF8("双行KTV")),
+      wordHighlightBtn(juce::String::fromUTF8("逐字")),
+      lineHighlightBtn(juce::String::fromUTF8("逐行"))
+{
+    sectionList.setRowHeight(32);
+    sectionList.setColour(juce::ListBox::backgroundColourId, juce::Colours::transparentBlack);
+    sectionList.setOutlineThickness(0);
+    addAndMakeVisible(sectionList);
+
+    scrollModeBtn.onClick = [this] {
+        settings.layoutMode = LayoutMode::Scrolling;
+        updateToggleVisuals();
+        if (onSettingsChanged)
+            onSettingsChanged(settings);
+    };
+    ktvModeBtn.onClick = [this] {
+        settings.layoutMode = LayoutMode::DualLineKtv;
+        updateToggleVisuals();
+        if (onSettingsChanged)
+            onSettingsChanged(settings);
+    };
+
+    wordHighlightBtn.onClick = [this] {
+        settings.highlightMode = HighlightMode::WordByWord;
+        updateToggleVisuals();
+        if (onSettingsChanged)
+            onSettingsChanged(settings);
+    };
+    lineHighlightBtn.onClick = [this] {
+        settings.highlightMode = HighlightMode::LineSweep;
+        updateToggleVisuals();
+        if (onSettingsChanged)
+            onSettingsChanged(settings);
+    };
+
+    addAndMakeVisible(scrollModeBtn);
+    addAndMakeVisible(ktvModeBtn);
+    addAndMakeVisible(wordHighlightBtn);
+    addAndMakeVisible(lineHighlightBtn);
+
+    updateToggleVisuals();
+}
+
+void SidebarPanel::setDocument(const LrcDocument& doc)
+{
+    document = doc;
+    rebuildSectionsAndStats();
+    sectionList.updateContent();
+    repaint();
+}
+
+void SidebarPanel::setAppearance(const AppearanceSettings& newSettings)
+{
+    settings = newSettings;
+    updateToggleVisuals();
+    repaint();
+}
+
+void SidebarPanel::setActiveTime(double effectiveTimeSec)
+{
+    int found = -1;
+    for (int i = 0; i < static_cast<int>(sections.size()); ++i)
+    {
+        if (effectiveTimeSec >= sections[static_cast<size_t>(i)].timeSeconds)
+            found = i;
+        else
+            break;
+    }
+
+    if (found != activeSectionIdx)
+    {
+        activeSectionIdx = found;
+        sectionList.repaint();
+    }
+}
+
+void SidebarPanel::rebuildSectionsAndStats()
+{
+    sections.clear();
+    for (int& c : groupCounts)
+        c = 0;
+
+    for (int i = 0; i < static_cast<int>(document.lines.size()); ++i)
+    {
+        const auto& l = document.lines[static_cast<size_t>(i)];
+        const int gIdx = std::clamp(static_cast<int>(l.group), 0, 4);
+        if (l.text.trim().isNotEmpty())
+            ++groupCounts[gIdx];
+
+        if (l.section.isNotEmpty())
+        {
+            sections.push_back({ l.section, l.timeSeconds, i });
+        }
+    }
+}
+
+void SidebarPanel::updateToggleVisuals()
+{
+    scrollModeBtn.setToggleState(settings.layoutMode == LayoutMode::Scrolling, juce::dontSendNotification);
+    ktvModeBtn.setToggleState(settings.layoutMode == LayoutMode::DualLineKtv, juce::dontSendNotification);
+    wordHighlightBtn.setToggleState(settings.highlightMode == HighlightMode::WordByWord, juce::dontSendNotification);
+    lineHighlightBtn.setToggleState(settings.highlightMode == HighlightMode::LineSweep, juce::dontSendNotification);
+}
+
+int SidebarPanel::getNumRows()
+{
+    return static_cast<int>(sections.size());
+}
+
+void SidebarPanel::paintListBoxItem(int rowNumber, juce::Graphics& g, int width, int height, bool rowIsSelected)
+{
+    if (rowNumber < 0 || rowNumber >= static_cast<int>(sections.size()))
+        return;
+
+    const auto& sec = sections[static_cast<size_t>(rowNumber)];
+    const bool isActive = (rowNumber == activeSectionIdx);
+
+    auto bounds = juce::Rectangle<float>(4.0f, 2.0f, static_cast<float>(width) - 8.0f, static_cast<float>(height) - 4.0f);
+    if (isActive)
+    {
+        g.setColour(settings.highlightColour.withAlpha(0.18f));
+        g.fillRoundedRectangle(bounds, 7.0f);
+        g.setColour(settings.highlightColour);
+        g.fillRoundedRectangle(bounds.getX() + 2.0f, bounds.getY() + 6.0f, 3.0f, bounds.getHeight() - 12.0f, 1.5f);
+    }
+    else if (rowIsSelected)
+    {
+        g.setColour(juce::Colour(0xFF1E293B));
+        g.fillRoundedRectangle(bounds, 7.0f);
+    }
+
+    g.setFont(makeStudioFont(13.0f, isActive));
+    g.setColour(isActive ? juce::Colours::white : juce::Colour(0xFFCBD5E1));
+    g.drawText(sec.title, bounds.reduced(12.0f, 0.0f).withTrimmedRight(46.0f), juce::Justification::centredLeft, true);
+
+    g.setFont(makeStudioFont(11.0f, false));
+    g.setColour(juce::Colour(0xFF64748B));
+    g.drawText(LrcParser::formatTimestamp(sec.timeSeconds, false), bounds.reduced(8.0f, 0.0f), juce::Justification::centredRight, false);
+}
+
+void SidebarPanel::listBoxItemClicked(int row, const juce::MouseEvent&)
+{
+    if (row >= 0 && row < static_cast<int>(sections.size()) && onJumpRequested)
+        onJumpRequested(sections[static_cast<size_t>(row)].timeSeconds);
+}
+
+void SidebarPanel::paint(juce::Graphics& g)
+{
+    const auto full = getLocalBounds().toFloat();
+    g.setColour(juce::Colour(0xFF11151E));
+    g.fillRect(full);
+
+    // 右侧极细分割线
+    g.setColour(juce::Colour(0xFF232C3C));
+    g.drawVerticalLine(getWidth() - 1, 0.0f, full.getHeight());
+
+    // 顶部歌曲信息卡片
+    auto card = full.reduced(10.0f, 10.0f).removeFromTop(84.0f);
+    g.setColour(juce::Colour(0xFF181F2C));
+    g.fillRoundedRectangle(card, 10.0f);
+    g.setColour(juce::Colour(0xFF283347));
+    g.drawRoundedRectangle(card, 10.0f, 1.0f);
+
+    const auto title = document.metadata.title.isNotEmpty()
+        ? document.metadata.title
+        : (document.sourceFileName.isNotEmpty() ? document.sourceFileName : juce::String::fromUTF8("未加载歌词"));
+    const auto artist = document.metadata.artist.isNotEmpty()
+        ? document.metadata.artist
+        : juce::String::fromUTF8("拖放 .lrc / .yrc 导入");
+
+    g.setFont(makeStudioFont(14.5f, true));
+    g.setColour(juce::Colours::white);
+    g.drawText(title, card.reduced(10.0f, 8.0f).removeFromTop(22.0f), juce::Justification::centredLeft, true);
+
+    g.setFont(makeStudioFont(12.0f, false));
+    g.setColour(juce::Colour(0xFF94A3B8));
+    g.drawText(artist, card.reduced(10.0f, 8.0f).withTrimmedTop(24.0f).removeFromTop(18.0f), juce::Justification::centredLeft, true);
+
+    // 格式与行数徽章
+    auto badgeArea = card.reduced(10.0f, 8.0f).removeFromBottom(20.0f);
+    const auto fmt = document.detectedFormat.isNotEmpty() ? document.detectedFormat : juce::String::fromUTF8("等待导入");
+    const auto fmtW = std::min(badgeArea.getWidth() * 0.62f, measureTextWidth(makeStudioFont(11.0f, true), fmt) + 14.0f);
+    const auto fmtRect = badgeArea.removeFromLeft(fmtW);
+
+    g.setColour(settings.highlightColour.withAlpha(0.18f));
+    g.fillRoundedRectangle(fmtRect, 5.0f);
+    g.setColour(settings.highlightColour);
+    g.setFont(makeStudioFont(11.0f, true));
+    g.drawText(fmt, fmtRect, juce::Justification::centred, true);
+
+    g.setColour(juce::Colour(0xFF64748B));
+    g.setFont(makeStudioFont(11.0f, false));
+    g.drawText(juce::String(document.lines.size()) + juce::String::fromUTF8(" 句"), badgeArea, juce::Justification::centredRight, false);
+
+    // 段落标题小标签
+    g.setFont(makeStudioFont(11.5f, true));
+    g.setColour(juce::Colour(0xFF64748B));
+    g.drawText(juce::String::fromUTF8("段落大纲"), 14, 102, getWidth() - 28, 20, juce::Justification::centredLeft, false);
+
+    if (sections.empty())
+    {
+        g.setFont(makeStudioFont(12.0f, false));
+        g.setColour(juce::Colour(0xFF475569));
+        g.drawText(juce::String::fromUTF8("暂无段落标记\n可在编辑模式「段落」列添加"),
+                   14, 130, getWidth() - 28, 44, juce::Justification::centredLeft, true);
+    }
+
+    // 歌手分组图例（置于底部切换按钮上方）
+    const int legendY = getHeight() - 122;
+    g.setColour(juce::Colour(0xFF1F2838));
+    g.drawHorizontalLine(legendY - 6, 12.0f, static_cast<float>(getWidth() - 12));
+
+    const SingerGroup groups[] = { SingerGroup::Lead, SingerGroup::Chorus, SingerGroup::Male, SingerGroup::Female };
+    int gx = 12;
+    for (auto grp : groups)
+    {
+        const int count = groupCounts[static_cast<int>(grp)];
+        const auto col = singerGroupColour(grp, settings.highlightColour);
+        const float itemAlpha = (count > 0) ? 1.0f : 0.35f;
+
+        g.setColour(col.withAlpha(itemAlpha));
+        g.fillEllipse(static_cast<float>(gx), static_cast<float>(legendY) + 5.0f, 7.0f, 7.0f);
+
+        g.setFont(makeStudioFont(11.0f, false));
+        g.setColour(juce::Colour(0xFFCBD5E1).withAlpha(itemAlpha));
+        g.drawText(singerGroupDisplayName(grp), gx + 10, legendY, 34, 18, juce::Justification::centredLeft, false);
+        gx += 46;
+    }
+
+    // 底部两个胶囊切换槽底框
+    auto drawSlotBg = [&](juce::Rectangle<int> r) {
+        g.setColour(juce::Colour(0xFF0A0D13));
+        g.fillRoundedRectangle(r.toFloat(), 9.0f);
+        g.setColour(juce::Colour(0xFF232C3C));
+        g.drawRoundedRectangle(r.toFloat(), 9.0f, 1.0f);
+    };
+
+    const int bottomW = getWidth() - 20;
+    drawSlotBg(juce::Rectangle<int>(10, getHeight() - 86, bottomW, 34));
+    drawSlotBg(juce::Rectangle<int>(10, getHeight() - 44, bottomW, 34));
+}
+
+void SidebarPanel::resized()
+{
+    const int listTop = 124;
+    const int listBottom = std::max(listTop + 20, getHeight() - 134);
+    sectionList.setBounds(6, listTop, getWidth() - 12, listBottom - listTop);
+
+    auto layoutSlot = juce::Rectangle<int>(13, getHeight() - 83, getWidth() - 26, 28);
+    const int half1 = layoutSlot.getWidth() / 2;
+    scrollModeBtn.setBounds(layoutSlot.removeFromLeft(half1 - 2));
+    layoutSlot.removeFromLeft(4);
+    ktvModeBtn.setBounds(layoutSlot);
+
+    auto hlSlot = juce::Rectangle<int>(13, getHeight() - 41, getWidth() - 26, 28);
+    const int half2 = hlSlot.getWidth() / 2;
+    wordHighlightBtn.setBounds(hlSlot.removeFromLeft(half2 - 2));
+    hlSlot.removeFromLeft(4);
+    lineHighlightBtn.setBounds(hlSlot);
+}
+
+} // namespace studiolyric

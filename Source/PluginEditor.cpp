@@ -1,0 +1,751 @@
+#include "PluginEditor.h"
+
+#include <algorithm>
+#include <cmath>
+
+StudioLyricAudioProcessorEditor::StudioLyricAudioProcessorEditor(StudioLyricAudioProcessor& p)
+    : AudioProcessorEditor(&p),
+      audioProcessor(p),
+      sidebarToggleBtn(juce::String::fromUTF8("侧栏")),
+      singModeBtn(juce::String::fromUTF8("演唱")),
+      editModeBtn(juce::String::fromUTF8("编辑")),
+      importBtn(juce::String::fromUTF8("导入")),
+      exportBtn(juce::String::fromUTF8("导出")),
+      offsetResetBtn("0"),
+      boothWindowBtn(juce::String::fromUTF8("副屏")),
+      mirrorQuickBtn(juce::String::fromUTF8("镜像")),
+      appearanceToggleBtn(juce::String::fromUTF8("外观")),
+      cleanModeBtn(juce::String::fromUTF8("纯净")),
+      exitCleanModeBtn(juce::String::fromUTF8("退出纯净 (H)")),
+      standalonePlayBtn(juce::String::fromUTF8("试播")),
+      standaloneResetBtn(juce::String::fromUTF8("归零")),
+      standaloneRecSimBtn(juce::String::fromUTF8("模拟REC")),
+      sidebarPanel(
+          [this](const studiolyric::AppearanceSettings& updated) { applyAppearanceUpdate(updated); },
+          [this](double jumpTimeSec) {
+              if (!hasHostSync)
+              {
+                  standaloneTimeSec = std::max(0.0, jumpTimeSec);
+                  smoothedBaseTimeSec = standaloneTimeSec;
+                  suppressStandaloneSeek = true;
+                  standaloneSeekSlider.setValue(standaloneTimeSec, juce::dontSendNotification);
+                  suppressStandaloneSeek = false;
+                  showToast(juce::String::fromUTF8("试播已跳转至 ") + studiolyric::LrcParser::formatTimestamp(jumpTimeSec, false));
+              }
+              else
+              {
+                  showToast(juce::String::fromUTF8("宿主同步模式下请在 DAW 时间轴定位至 ")
+                            + studiolyric::LrcParser::formatTimestamp(jumpTimeSec, false));
+              }
+          }),
+      appearancePanel([this](const studiolyric::AppearanceSettings& updated) { applyAppearanceUpdate(updated); }),
+      karaokeView(false),
+      lyricEditorView(
+          [this](studiolyric::LrcDocument edited) {
+              cachedDoc = edited;
+              audioProcessor.setLrcDocument(std::move(edited));
+              karaokeView.setDocument(cachedDoc);
+              sidebarPanel.setDocument(cachedDoc);
+              if (boothWindow != nullptr)
+                  boothWindow->setDocument(cachedDoc);
+              updateStandaloneSeekRange();
+          },
+          [this] { openExportDialog(); },
+          [this] { return computeCurrentEffectiveTime(); })
+{
+    setLookAndFeel(&studioLookAndFeel);
+    setWantsKeyboardFocus(true);
+
+    setResizable(true, true);
+    setResizeLimits(680, 420, 3840, 2160);
+
+    sidebarToggleBtn.setTooltip(juce::String::fromUTF8("展开/收起左侧段落与模式导航栏"));
+    sidebarToggleBtn.onClick = [this] { toggleSidebar(); };
+
+    singModeBtn.onClick = [this] { setViewMode(ViewMode::Karaoke); };
+    editModeBtn.onClick = [this] { setViewMode(ViewMode::Edit); };
+
+    importBtn.setTooltip(juce::String::fromUTF8("导入 .lrc / .yrc 歌词文件"));
+    importBtn.onClick = [this] { openImportDialog(); };
+    exportBtn.setTooltip(juce::String::fromUTF8("导出保存为 .lrc 文件"));
+    exportBtn.onClick = [this] { openExportDialog(); };
+
+    offsetLabel.setText(juce::String::fromUTF8("提前:"), juce::dontSendNotification);
+    offsetLabel.setFont(studiolyric::makeStudioFont(12.0f, false));
+    offsetLabel.setJustificationType(juce::Justification::centredRight);
+
+    offsetSlider.setSliderStyle(juce::Slider::LinearHorizontal);
+    offsetSlider.setTextBoxStyle(juce::Slider::TextBoxRight, false, 60, 24);
+    offsetSlider.setTextValueSuffix("ms");
+    offsetSlider.setDoubleClickReturnValue(true, 0.0);
+    offsetSlider.setTooltip(juce::String::fromUTF8("正值让歌词提前出现（留出吸气气口），负值延后"));
+    offsetAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
+        audioProcessor.getAPVTS(), StudioLyricAudioProcessor::kOffsetParamId, offsetSlider);
+
+    offsetResetBtn.setTooltip(juce::String::fromUTF8("提前量归零"));
+    offsetResetBtn.onClick = [this] {
+        if (auto* param = audioProcessor.getAPVTS().getParameter(StudioLyricAudioProcessor::kOffsetParamId))
+            param->setValueNotifyingHost(param->getDefaultValue());
+    };
+
+    boothWindowBtn.setTooltip(juce::String::fromUTF8("弹出独立录音间纯歌词副屏（可拖至第二显示器全屏）"));
+    boothWindowBtn.onClick = [this] { toggleBoothWindow(); };
+
+    mirrorQuickBtn.setTooltip(juce::String::fromUTF8("水平镜像翻转（适配物理分光玻璃提词器）"));
+    mirrorQuickBtn.onClick = [this] { toggleMirrorQuick(); };
+
+    appearanceToggleBtn.setTooltip(juce::String::fromUTF8("展开/折叠主题配色、背景图与字号设置"));
+    appearanceToggleBtn.onClick = [this] { toggleAppearancePanel(); };
+
+    cleanModeBtn.setColour(juce::TextButton::buttonColourId, juce::Colour(0xFF263448));
+    cleanModeBtn.setTooltip(juce::String::fromUTF8("隐藏全部工具栏进入纯净提词模式（快捷键 H）"));
+    cleanModeBtn.onClick = [this] { setCleanMode(true); };
+
+    addAndMakeVisible(sidebarToggleBtn);
+    addAndMakeVisible(singModeBtn);
+    addAndMakeVisible(editModeBtn);
+    addAndMakeVisible(importBtn);
+    addAndMakeVisible(exportBtn);
+    addAndMakeVisible(offsetLabel);
+    addAndMakeVisible(offsetSlider);
+    addAndMakeVisible(offsetResetBtn);
+    addAndMakeVisible(boothWindowBtn);
+    addAndMakeVisible(mirrorQuickBtn);
+    addAndMakeVisible(appearanceToggleBtn);
+    addAndMakeVisible(cleanModeBtn);
+
+    addAndMakeVisible(sidebarPanel);
+    addChildComponent(appearancePanel);
+    addAndMakeVisible(karaokeView);
+    addChildComponent(lyricEditorView);
+
+    exitCleanModeBtn.setColour(juce::TextButton::buttonColourId, juce::Colour(0xBB1E293B));
+    exitCleanModeBtn.setColour(juce::TextButton::textColourOffId, juce::Colour(0xDDFFFFFF));
+    exitCleanModeBtn.setAlpha(0.24f);
+    exitCleanModeBtn.onClick = [this] { setCleanMode(false); };
+    addChildComponent(exitCleanModeBtn);
+
+    // Standalone 独立试播控制条
+    standalonePlayBtn.onClick = [this] {
+        standalonePlaying = !standalonePlaying;
+        standalonePlayBtn.setButtonText(standalonePlaying ? juce::String::fromUTF8("暂停") : juce::String::fromUTF8("试播"));
+    };
+    standaloneResetBtn.onClick = [this] {
+        standaloneTimeSec = 0.0;
+        smoothedBaseTimeSec = 0.0;
+        suppressStandaloneSeek = true;
+        standaloneSeekSlider.setValue(0.0, juce::dontSendNotification);
+        suppressStandaloneSeek = false;
+    };
+    standaloneRecSimBtn.setClickingTogglesState(true);
+    standaloneRecSimBtn.setColour(juce::TextButton::buttonOnColourId, juce::Colour(0xFFDC2626));
+    standaloneRecSimBtn.setTooltip(juce::String::fromUTF8("在独立试播下预览宿主 REC 录音红灯效果"));
+    standaloneRecSimBtn.onClick = [this] {
+        standaloneSimRec = standaloneRecSimBtn.getToggleState();
+    };
+
+    standaloneSeekSlider.setSliderStyle(juce::Slider::LinearHorizontal);
+    standaloneSeekSlider.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
+    standaloneSeekSlider.setRange(0.0, 120.0, 0.05);
+    standaloneSeekSlider.onValueChange = [this] {
+        if (suppressStandaloneSeek)
+            return;
+        standaloneTimeSec = standaloneSeekSlider.getValue();
+        smoothedBaseTimeSec = standaloneTimeSec;
+    };
+
+    standaloneInfoLabel.setText(juce::String::fromUTF8("Standalone 试播"), juce::dontSendNotification);
+    standaloneInfoLabel.setFont(studiolyric::makeStudioFont(11.5f, false));
+    standaloneInfoLabel.setColour(juce::Label::textColourId, juce::Colour(0xFF94A3B8));
+    standaloneInfoLabel.setJustificationType(juce::Justification::centredRight);
+
+    addChildComponent(standalonePlayBtn);
+    addChildComponent(standaloneResetBtn);
+    addChildComponent(standaloneRecSimBtn);
+    addChildComponent(standaloneSeekSlider);
+    addChildComponent(standaloneInfoLabel);
+
+    syncFromProcessorIfNeeded(true);
+    setViewMode(ViewMode::Karaoke);
+
+    setSize(audioProcessor.getSavedEditorWidth(), audioProcessor.getSavedEditorHeight());
+
+    lastTimerMs = juce::Time::getMillisecondCounterHiRes();
+    startTimerHz(60);
+}
+
+StudioLyricAudioProcessorEditor::~StudioLyricAudioProcessorEditor()
+{
+    stopTimer();
+    boothWindow.reset();
+    setLookAndFeel(nullptr);
+}
+
+void StudioLyricAudioProcessorEditor::applyAppearanceUpdate(const studiolyric::AppearanceSettings& updated)
+{
+    cachedAppearance = updated;
+    audioProcessor.setAppearanceSettings(updated);
+    karaokeView.setAppearance(updated);
+    sidebarPanel.setAppearance(updated);
+    appearancePanel.setSettings(updated);
+    mirrorQuickBtn.setToggleState(updated.mirrorHorizontal, juce::dontSendNotification);
+    sidebarToggleBtn.setToggleState(updated.showSidebar, juce::dontSendNotification);
+
+    if (boothWindow != nullptr)
+        boothWindow->setAppearance(updated);
+
+    resized();
+}
+
+void StudioLyricAudioProcessorEditor::syncFromProcessorIfNeeded(bool force)
+{
+    const auto rev = audioProcessor.getDataRevision();
+    if (!force && rev == lastKnownRevision)
+        return;
+
+    lastKnownRevision = rev;
+    cachedDoc = audioProcessor.getLrcDocumentCopy();
+    cachedAppearance = audioProcessor.getAppearanceSettings();
+
+    karaokeView.setDocument(cachedDoc);
+    karaokeView.setAppearance(cachedAppearance);
+    sidebarPanel.setDocument(cachedDoc);
+    sidebarPanel.setAppearance(cachedAppearance);
+    lyricEditorView.setDocument(cachedDoc);
+    appearancePanel.setSettings(cachedAppearance);
+    if (boothWindow != nullptr)
+    {
+        boothWindow->setDocument(cachedDoc);
+        boothWindow->setAppearance(cachedAppearance);
+    }
+
+    mirrorQuickBtn.setToggleState(cachedAppearance.mirrorHorizontal, juce::dontSendNotification);
+    sidebarToggleBtn.setToggleState(cachedAppearance.showSidebar, juce::dontSendNotification);
+    updateStandaloneSeekRange();
+
+    setCleanMode(cachedAppearance.cleanMode);
+}
+
+void StudioLyricAudioProcessorEditor::updateStandaloneSeekRange()
+{
+    double maxSec = 60.0;
+    if (!cachedDoc.lines.empty())
+        maxSec = std::max(30.0, cachedDoc.lines.back().timeSeconds + 10.0);
+
+    suppressStandaloneSeek = true;
+    standaloneSeekSlider.setRange(0.0, maxSec, 0.05);
+    standaloneSeekSlider.setValue(std::clamp(standaloneTimeSec, 0.0, maxSec), juce::dontSendNotification);
+    suppressStandaloneSeek = false;
+}
+
+void StudioLyricAudioProcessorEditor::setViewMode(ViewMode mode)
+{
+    currentMode = mode;
+
+    const bool isKaraoke = (currentMode == ViewMode::Karaoke);
+    singModeBtn.setToggleState(isKaraoke, juce::dontSendNotification);
+    editModeBtn.setToggleState(!isKaraoke, juce::dontSendNotification);
+
+    karaokeView.setVisible(isKaraoke);
+    lyricEditorView.setVisible(!isKaraoke);
+
+    if (!isKaraoke && cachedAppearance.cleanMode)
+        setCleanMode(false);
+
+    resized();
+}
+
+void StudioLyricAudioProcessorEditor::setCleanMode(bool enable)
+{
+    if (enable && currentMode != ViewMode::Karaoke)
+        setViewMode(ViewMode::Karaoke);
+
+    if (cachedAppearance.cleanMode != enable)
+    {
+        cachedAppearance.cleanMode = enable;
+        audioProcessor.setAppearanceSettings(cachedAppearance);
+    }
+
+    karaokeView.setAppearance(cachedAppearance);
+
+    const bool showChrome = !enable;
+    sidebarToggleBtn.setVisible(showChrome);
+    singModeBtn.setVisible(showChrome);
+    editModeBtn.setVisible(showChrome);
+    importBtn.setVisible(showChrome);
+    exportBtn.setVisible(showChrome);
+    offsetLabel.setVisible(showChrome);
+    offsetSlider.setVisible(showChrome);
+    offsetResetBtn.setVisible(showChrome);
+    boothWindowBtn.setVisible(showChrome);
+    mirrorQuickBtn.setVisible(showChrome);
+    appearanceToggleBtn.setVisible(showChrome);
+    cleanModeBtn.setVisible(showChrome);
+    appearancePanel.setVisible(showChrome && showAppearancePanel);
+
+    exitCleanModeBtn.setVisible(enable);
+    if (enable)
+        exitCleanModeBtn.toFront(false);
+
+    resized();
+}
+
+void StudioLyricAudioProcessorEditor::toggleSidebar()
+{
+    auto next = cachedAppearance;
+    next.showSidebar = !next.showSidebar;
+    applyAppearanceUpdate(next);
+}
+
+void StudioLyricAudioProcessorEditor::toggleMirrorQuick()
+{
+    auto next = cachedAppearance;
+    next.mirrorHorizontal = !next.mirrorHorizontal;
+    applyAppearanceUpdate(next);
+}
+
+void StudioLyricAudioProcessorEditor::toggleAppearancePanel()
+{
+    showAppearancePanel = !showAppearancePanel;
+    appearanceToggleBtn.setToggleState(showAppearancePanel, juce::dontSendNotification);
+    appearancePanel.setVisible(!cachedAppearance.cleanMode && showAppearancePanel);
+    resized();
+}
+
+void StudioLyricAudioProcessorEditor::toggleBoothWindow()
+{
+    if (boothWindow != nullptr)
+    {
+        boothWindow.reset();
+        boothWindowBtn.setToggleState(false, juce::dontSendNotification);
+        showToast(juce::String::fromUTF8("已关闭录音间副屏窗口"));
+        return;
+    }
+
+    boothWindow = std::make_unique<studiolyric::BoothWindow>([this] {
+        juce::MessageManager::callAsync([safeThis = juce::Component::SafePointer<StudioLyricAudioProcessorEditor>(this)] {
+            if (safeThis != nullptr)
+            {
+                safeThis->boothWindow.reset();
+                safeThis->boothWindowBtn.setToggleState(false, juce::dontSendNotification);
+            }
+        });
+    });
+
+    boothWindow->setLookAndFeel(&studioLookAndFeel);
+    boothWindow->setDocument(cachedDoc);
+    boothWindow->setAppearance(cachedAppearance);
+    boothWindowBtn.setToggleState(true, juce::dontSendNotification);
+    showToast(juce::String::fromUTF8("已弹出录音间纯歌词副屏（可拖到第二显示器双击全屏）"));
+}
+
+void StudioLyricAudioProcessorEditor::openImportDialog()
+{
+    activeFileChooser = std::make_unique<juce::FileChooser>(
+        juce::String::fromUTF8("选择歌词文件（支持 LRC / 逐字 LRC / YRC）"),
+        juce::File::getSpecialLocation(juce::File::userDesktopDirectory),
+        "*.lrc;*.yrc;*.txt");
+
+    constexpr auto flags = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles;
+    activeFileChooser->launchAsync(flags, [this](const juce::FileChooser& chooser) {
+        const auto file = chooser.getResult();
+        if (!file.existsAsFile())
+            return;
+
+        juce::String err;
+        if (audioProcessor.loadLrcFromFile(file, err))
+        {
+            syncFromProcessorIfNeeded(true);
+            showToast(juce::String::fromUTF8("已导入：") + file.getFileName() + "  (" + cachedDoc.detectedFormat + ")");
+        }
+        else
+        {
+            showToast(err, true);
+        }
+    });
+}
+
+void StudioLyricAudioProcessorEditor::openExportDialog()
+{
+    const auto defaultName = cachedDoc.sourceFileName.isNotEmpty()
+        ? cachedDoc.sourceFileName
+        : juce::String("lyrics_edited.lrc");
+
+    const auto defaultFile = juce::File::getSpecialLocation(juce::File::userDesktopDirectory).getChildFile(defaultName);
+
+    activeFileChooser = std::make_unique<juce::FileChooser>(
+        juce::String::fromUTF8("导出保存为 .lrc 文件"),
+        defaultFile,
+        "*.lrc");
+
+    constexpr auto flags = juce::FileBrowserComponent::saveMode
+                         | juce::FileBrowserComponent::canSelectFiles
+                         | juce::FileBrowserComponent::warnAboutOverwriting;
+
+    activeFileChooser->launchAsync(flags, [this](const juce::FileChooser& chooser) {
+        auto file = chooser.getResult();
+        if (file == juce::File())
+            return;
+
+        if (!file.hasFileExtension(".lrc"))
+            file = file.withFileExtension(".lrc");
+
+        juce::String err;
+        if (audioProcessor.saveLrcToFile(file, err))
+            showToast(juce::String::fromUTF8("已导出保存至：") + file.getFileName());
+        else
+            showToast(err, true);
+    });
+}
+
+void StudioLyricAudioProcessorEditor::showToast(const juce::String& message, bool isError)
+{
+    toastMessage = message;
+    toastIsError = isError;
+    toastExpireMs = juce::Time::getMillisecondCounterHiRes() + 3200.0;
+    repaint();
+}
+
+double StudioLyricAudioProcessorEditor::computeCurrentEffectiveTime() const noexcept
+{
+    const double offsetSec = static_cast<double>(audioProcessor.getOffsetMs()) / 1000.0;
+    return std::max(0.0, smoothedBaseTimeSec + offsetSec);
+}
+
+void StudioLyricAudioProcessorEditor::timerCallback()
+{
+    const double nowMs = juce::Time::getMillisecondCounterHiRes();
+    const double dtSec = std::clamp((nowMs - lastTimerMs) / 1000.0, 0.001, 0.1);
+    lastTimerMs = nowMs;
+
+    syncFromProcessorIfNeeded(false);
+
+    const auto transport = audioProcessor.getTransportSnapshot();
+    const bool prevHasHost = hasHostSync;
+    hasHostSync = transport.hasHostPosition;
+    if (prevHasHost != hasHostSync)
+        resized();
+
+    bool isPlayingNow = false;
+    bool isRecordingNow = false;
+
+    if (hasHostSync)
+    {
+        isPlayingNow = transport.isPlaying;
+        isRecordingNow = transport.isRecording;
+
+        if (transport.updateCounter != lastHostCounter)
+        {
+            lastHostCounter = transport.updateCounter;
+            if (!isPlayingNow || std::abs(transport.timeSeconds - smoothedBaseTimeSec) > 0.045)
+                smoothedBaseTimeSec = transport.timeSeconds;
+            else
+                smoothedBaseTimeSec += (transport.timeSeconds - smoothedBaseTimeSec) * 0.35;
+        }
+        else if (isPlayingNow)
+        {
+            smoothedBaseTimeSec += dtSec;
+        }
+    }
+    else
+    {
+        isPlayingNow = standalonePlaying;
+        isRecordingNow = standaloneSimRec;
+        if (standalonePlaying)
+        {
+            standaloneTimeSec += dtSec;
+            const double maxRange = standaloneSeekSlider.getMaximum();
+            if (standaloneTimeSec >= maxRange)
+            {
+                standaloneTimeSec = maxRange;
+                standalonePlaying = false;
+                standalonePlayBtn.setButtonText(juce::String::fromUTF8("试播"));
+            }
+            suppressStandaloneSeek = true;
+            standaloneSeekSlider.setValue(standaloneTimeSec, juce::dontSendNotification);
+            suppressStandaloneSeek = false;
+        }
+        smoothedBaseTimeSec = standaloneTimeSec;
+    }
+
+    const float offsetMs = audioProcessor.getOffsetMs();
+    const double effectiveTimeSec = std::max(0.0, smoothedBaseTimeSec + static_cast<double>(offsetMs) / 1000.0);
+
+    studiolyric::KaraokeRenderContext ctx;
+    ctx.effectiveTimeSec = effectiveTimeSec;
+    ctx.dtSeconds = dtSec;
+    ctx.isPlaying = isPlayingNow;
+    ctx.isRecording = isRecordingNow;
+    ctx.hasHostSync = hasHostSync;
+    ctx.hasBeatInfo = hasHostSync && transport.hasBeatInfo;
+    ctx.bpm = transport.bpm;
+    ctx.ppqPosition = transport.ppqPosition;
+    ctx.ppqBarStart = transport.ppqBarStart;
+    ctx.barNumber = transport.barNumber;
+    ctx.timeSigNum = transport.timeSigNumerator;
+    ctx.timeSigDen = transport.timeSigDenominator;
+    ctx.offsetMs = offsetMs;
+
+    karaokeView.updatePlayback(ctx);
+    sidebarPanel.setActiveTime(effectiveTimeSec);
+
+    if (boothWindow != nullptr)
+        boothWindow->updatePlayback(ctx);
+
+    if (currentMode == ViewMode::Edit)
+    {
+        const auto eval = studiolyric::LrcParser::evaluatePlayback(cachedDoc.lines, effectiveTimeSec);
+        lyricEditorView.setActivePlayRow(eval.currentIndex);
+    }
+
+    if (cachedAppearance.cleanMode && exitCleanModeBtn.isVisible())
+    {
+        const bool hovered = exitCleanModeBtn.isMouseOver(true);
+        const float targetAlpha = hovered ? 0.92f : 0.22f;
+        if (std::abs(exitCleanModeBtn.getAlpha() - targetAlpha) > 0.01f)
+            exitCleanModeBtn.setAlpha(targetAlpha);
+    }
+
+    if (toastMessage.isNotEmpty() && nowMs > toastExpireMs)
+    {
+        toastMessage.clear();
+        repaint();
+    }
+}
+
+void StudioLyricAudioProcessorEditor::paint(juce::Graphics& g)
+{
+    g.fillAll(juce::Colour(0xFF0A0D14));
+
+    if (!cachedAppearance.cleanMode)
+    {
+        g.setColour(juce::Colour(0xFF141924));
+        g.fillRect(0, 0, getWidth(), 46);
+        g.setColour(juce::Colour(0xFF232C3C));
+        g.drawHorizontalLine(45, 0.0f, static_cast<float>(getWidth()));
+
+        if (!hasHostSync)
+        {
+            const int barY = getHeight() - 38;
+            g.setColour(juce::Colour(0xFF131822));
+            g.fillRect(0, barY, getWidth(), 38);
+            g.setColour(juce::Colour(0xFF232C3C));
+            g.drawHorizontalLine(barY, 0.0f, static_cast<float>(getWidth()));
+        }
+    }
+}
+
+void StudioLyricAudioProcessorEditor::paintOverChildren(juce::Graphics& g)
+{
+    if (isDraggingFile)
+    {
+        const auto bounds = getLocalBounds().toFloat();
+        g.setColour(juce::Colour(0xCC090D16));
+        g.fillRect(bounds);
+
+        const auto box = bounds.reduced(24.0f);
+        g.setColour(juce::Colour(0xFF38BDF8));
+        g.drawRoundedRectangle(box, 16.0f, 3.0f);
+
+        g.setFont(studiolyric::makeStudioFont(25.0f, true));
+        g.drawText(juce::String::fromUTF8("松开鼠标导入 .lrc / .yrc 歌词文件"), box, juce::Justification::centred, false);
+    }
+
+    if (toastMessage.isNotEmpty())
+    {
+        const auto font = studiolyric::makeStudioFont(13.0f, false);
+        const float textW = studiolyric::measureTextWidth(font, toastMessage);
+        const float pillW = std::clamp(textW + 34.0f, 180.0f, static_cast<float>(getWidth()) - 40.0f);
+        const float pillH = 32.0f;
+        const float pillY = static_cast<float>(getHeight()) - (hasHostSync || cachedAppearance.cleanMode ? 52.0f : 84.0f);
+
+        const juce::Rectangle<float> pill((static_cast<float>(getWidth()) - pillW) * 0.5f, pillY, pillW, pillH);
+        g.setColour(toastIsError ? juce::Colour(0xEE7F1D1D) : juce::Colour(0xEE182130));
+        g.fillRoundedRectangle(pill, 16.0f);
+        g.setColour(toastIsError ? juce::Colour(0xFFF87171) : juce::Colour(0xFF38BDF8));
+        g.drawRoundedRectangle(pill, 16.0f, 1.2f);
+
+        g.setFont(font);
+        g.setColour(juce::Colours::white);
+        g.drawText(toastMessage, pill, juce::Justification::centred, true);
+    }
+}
+
+void StudioLyricAudioProcessorEditor::resized()
+{
+    audioProcessor.setSavedEditorSize(getWidth(), getHeight());
+
+    auto area = getLocalBounds();
+    const bool clean = cachedAppearance.cleanMode;
+
+    if (!clean)
+    {
+        auto topBar = area.removeFromTop(46).reduced(10, 9);
+
+        // 左侧：侧栏 + 模式切换 + 导入/导出
+        sidebarToggleBtn.setBounds(topBar.removeFromLeft(50));
+        topBar.removeFromLeft(6);
+        singModeBtn.setBounds(topBar.removeFromLeft(54));
+        topBar.removeFromLeft(3);
+        editModeBtn.setBounds(topBar.removeFromLeft(54));
+        topBar.removeFromLeft(10);
+        importBtn.setBounds(topBar.removeFromLeft(54));
+        topBar.removeFromLeft(4);
+        exportBtn.setBounds(topBar.removeFromLeft(54));
+
+        // 右侧：副屏 + 镜像 + 外观 + 纯净
+        cleanModeBtn.setBounds(topBar.removeFromRight(54));
+        topBar.removeFromRight(4);
+        appearanceToggleBtn.setBounds(topBar.removeFromRight(54));
+        topBar.removeFromRight(4);
+        mirrorQuickBtn.setBounds(topBar.removeFromRight(54));
+        topBar.removeFromRight(4);
+        boothWindowBtn.setBounds(topBar.removeFromRight(54));
+        topBar.removeFromRight(8);
+
+        // 中间：提前量微调 (-2000 ~ +2000 ms)
+        if (topBar.getWidth() >= 156)
+        {
+            offsetLabel.setVisible(true);
+            offsetSlider.setVisible(true);
+            offsetResetBtn.setVisible(true);
+
+            offsetResetBtn.setBounds(topBar.removeFromRight(24));
+            topBar.removeFromRight(4);
+            offsetLabel.setBounds(topBar.removeFromLeft(40));
+            offsetSlider.setBounds(topBar);
+        }
+        else
+        {
+            offsetLabel.setVisible(false);
+            offsetSlider.setVisible(false);
+            offsetResetBtn.setVisible(false);
+        }
+
+        // 可折叠外观自定义抽屉面板
+        if (showAppearancePanel)
+            appearancePanel.setBounds(area.removeFromTop(108));
+
+        // Standalone 试播控制条
+        const bool showStandaloneBar = !hasHostSync;
+        standalonePlayBtn.setVisible(showStandaloneBar);
+        standaloneResetBtn.setVisible(showStandaloneBar);
+        standaloneRecSimBtn.setVisible(showStandaloneBar);
+        standaloneSeekSlider.setVisible(showStandaloneBar);
+        standaloneInfoLabel.setVisible(showStandaloneBar);
+
+        if (showStandaloneBar)
+        {
+            auto bottomBar = area.removeFromBottom(38).reduced(10, 6);
+            standalonePlayBtn.setBounds(bottomBar.removeFromLeft(58));
+            bottomBar.removeFromLeft(5);
+            standaloneResetBtn.setBounds(bottomBar.removeFromLeft(50));
+            bottomBar.removeFromLeft(5);
+            standaloneRecSimBtn.setBounds(bottomBar.removeFromLeft(74));
+            bottomBar.removeFromLeft(8);
+            standaloneInfoLabel.setBounds(bottomBar.removeFromRight(98));
+            bottomBar.removeFromRight(6);
+            standaloneSeekSlider.setBounds(bottomBar);
+        }
+
+        // 左侧可折叠导航栏（仅在演唱模式且窗口足够宽时显示）
+        const bool showSide = (currentMode == ViewMode::Karaoke) && cachedAppearance.showSidebar && (getWidth() >= 760);
+        sidebarPanel.setVisible(showSide);
+        if (showSide)
+            sidebarPanel.setBounds(area.removeFromLeft(208));
+    }
+    else
+    {
+        sidebarPanel.setVisible(false);
+        standalonePlayBtn.setVisible(false);
+        standaloneResetBtn.setVisible(false);
+        standaloneRecSimBtn.setVisible(false);
+        standaloneSeekSlider.setVisible(false);
+        standaloneInfoLabel.setVisible(false);
+        exitCleanModeBtn.setBounds(getWidth() - 118, 12, 106, 28);
+    }
+
+    karaokeView.setBounds(area);
+    lyricEditorView.setBounds(area);
+}
+
+bool StudioLyricAudioProcessorEditor::keyPressed(const juce::KeyPress& key)
+{
+    if (key == juce::KeyPress::escapeKey && cachedAppearance.cleanMode)
+    {
+        setCleanMode(false);
+        return true;
+    }
+
+    if ((key.getTextCharacter() == 'h' || key.getTextCharacter() == 'H')
+        && currentMode == ViewMode::Karaoke)
+    {
+        setCleanMode(!cachedAppearance.cleanMode);
+        return true;
+    }
+
+    if ((key.getTextCharacter() == 'm' || key.getTextCharacter() == 'M')
+        && currentMode == ViewMode::Karaoke)
+    {
+        toggleMirrorQuick();
+        return true;
+    }
+
+    if (key == juce::KeyPress::spaceKey && !hasHostSync && currentMode == ViewMode::Karaoke)
+    {
+        standalonePlaying = !standalonePlaying;
+        standalonePlayBtn.setButtonText(standalonePlaying ? juce::String::fromUTF8("暂停") : juce::String::fromUTF8("试播"));
+        return true;
+    }
+
+    return false;
+}
+
+bool StudioLyricAudioProcessorEditor::isInterestedInFileDrag(const juce::StringArray& files)
+{
+    for (const auto& f : files)
+    {
+        if (f.endsWithIgnoreCase(".lrc") || f.endsWithIgnoreCase(".yrc") || f.endsWithIgnoreCase(".txt"))
+            return true;
+    }
+    return false;
+}
+
+void StudioLyricAudioProcessorEditor::fileDragEnter(const juce::StringArray&, int, int)
+{
+    isDraggingFile = true;
+    repaint();
+}
+
+void StudioLyricAudioProcessorEditor::fileDragExit(const juce::StringArray&)
+{
+    isDraggingFile = false;
+    repaint();
+}
+
+void StudioLyricAudioProcessorEditor::filesDropped(const juce::StringArray& files, int, int)
+{
+    isDraggingFile = false;
+
+    for (const auto& path : files)
+    {
+        const juce::File file(path);
+        if (file.existsAsFile()
+            && (file.hasFileExtension(".lrc") || file.hasFileExtension(".yrc") || file.hasFileExtension(".txt")))
+        {
+            juce::String err;
+            if (audioProcessor.loadLrcFromFile(file, err))
+            {
+                syncFromProcessorIfNeeded(true);
+                showToast(juce::String::fromUTF8("已导入：") + file.getFileName() + "  (" + cachedDoc.detectedFormat + ")");
+            }
+            else
+            {
+                showToast(err, true);
+            }
+            break;
+        }
+    }
+
+    repaint();
+}
