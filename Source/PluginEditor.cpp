@@ -40,6 +40,9 @@ StudioLyricAudioProcessorEditor::StudioLyricAudioProcessorEditor(StudioLyricAudi
                   showToast(juce::String::fromUTF8("宿主同步模式下请在 DAW 时间轴定位至 ")
                             + studiolyric::LrcParser::formatTimestamp(jumpTimeSec, false));
               }
+          },
+          [this](juce::Rectangle<int> anchorScreenBounds) {
+              openAboutSupportPopup(anchorScreenBounds);
           }),
       appearancePanel([this](const studiolyric::AppearanceSettings& updated) { applyAppearanceUpdate(updated); }),
       karaokeView(false),
@@ -443,6 +446,12 @@ void StudioLyricAudioProcessorEditor::openRemoteCastPopup()
         });
     juce::CallOutBox::launchAsynchronously(std::move(popup), remoteCastBtn.getScreenBounds(), nullptr);
     updateRemoteCastButtonVisual();
+}
+
+void StudioLyricAudioProcessorEditor::openAboutSupportPopup(juce::Rectangle<int> anchorScreenBounds)
+{
+    auto popup = std::make_unique<studiolyric::AboutSupportPopup>();
+    juce::CallOutBox::launchAsynchronously(std::move(popup), anchorScreenBounds, nullptr);
 }
 
 void StudioLyricAudioProcessorEditor::updateRemoteCastButtonVisual()

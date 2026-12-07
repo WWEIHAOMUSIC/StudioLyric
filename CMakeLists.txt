@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(StudioLyric VERSION 1.0.0 LANGUAGES C CXX)
+project(StudioLyric VERSION 2.2.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -25,9 +25,9 @@ FetchContent_MakeAvailable(JUCE)
 set(STUDIO_LYRIC_VST3_COPY_DIR "$ENV{HOME}/Library/Audio/Plug-Ins/VST3")
 
 juce_add_plugin(StudioLyric
-    COMPANY_NAME "AntigravityAudio"
-    COMPANY_WEBSITE "https://antigravity.audio"
-    BUNDLE_ID "com.antigravityaudio.studiolyric"
+    COMPANY_NAME "Weihao-music"
+    COMPANY_WEBSITE "https://github.com/WWEIHAOMUSIC/StudioLyric"
+    BUNDLE_ID "com.weihaomusic.studiolyric"
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE
@@ -43,8 +43,20 @@ juce_add_plugin(StudioLyric
     MICROPHONE_PERMISSION_ENABLED FALSE
 )
 
+juce_add_binary_data(StudioLyricBinaryData
+    HEADER_NAME "StudioLyricBinaryData.h"
+    NAMESPACE StudioLyricBinaryData
+    SOURCES
+        Resources/wechat_mp_qr.jpeg
+)
+
+set_target_properties(StudioLyricBinaryData PROPERTIES
+    POSITION_INDEPENDENT_CODE TRUE
+)
+
 target_sources(StudioLyric
     PRIVATE
+        Source/AppConfig.h
         Source/PluginProcessor.h
         Source/PluginProcessor.cpp
         Source/PluginEditor.h
@@ -69,6 +81,8 @@ target_sources(StudioLyric
         Source/UI/BoothWindow.cpp
         Source/UI/RemoteCastPopup.h
         Source/UI/RemoteCastPopup.cpp
+        Source/UI/AboutSupportPopup.h
+        Source/UI/AboutSupportPopup.cpp
         Source/UI/PasteLyricsOverlay.h
         Source/UI/PasteLyricsOverlay.cpp
         Source/UI/TapSyncView.h
@@ -90,6 +104,7 @@ target_compile_definitions(StudioLyric
 
 target_link_libraries(StudioLyric
     PRIVATE
+        StudioLyricBinaryData
         juce::juce_audio_utils
         juce::juce_gui_extra
     PUBLIC

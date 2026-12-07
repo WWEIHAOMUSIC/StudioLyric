@@ -10,6 +10,7 @@
 #include "UI/SidebarPanel.h"
 #include "UI/BoothWindow.h"
 #include "UI/RemoteCastPopup.h"
+#include "UI/AboutSupportPopup.h"
 #include "UI/PasteLyricsOverlay.h"
 #include "UI/TapSyncView.h"
 
@@ -51,6 +52,7 @@ private:
     void toggleMirrorQuick();
     void toggleBoothWindow();
     void openRemoteCastPopup();
+    void openAboutSupportPopup(juce::Rectangle<int> anchorScreenBounds);
     void openPasteOverlay();
     void stepManualLine(int delta);
     void updateRemoteCastButtonVisual();

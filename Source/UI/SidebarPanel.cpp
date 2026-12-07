@@ -1,19 +1,23 @@
 #include "SidebarPanel.h"
+#include "AppConfig.h"
 #include "LookAndFeel.h"
 
 namespace studiolyric
 {
 
 SidebarPanel::SidebarPanel(std::function<void(const AppearanceSettings&)> onAppearanceChange,
-                           std::function<void(double)> onJumpToTime)
+                           std::function<void(double)> onJumpToTime,
+                           std::function<void(juce::Rectangle<int>)> onAboutClick)
     : onSettingsChanged(std::move(onAppearanceChange)),
       onJumpRequested(std::move(onJumpToTime)),
+      onAboutRequested(std::move(onAboutClick)),
       sectionList("SectionList", this),
       scrollModeBtn(juce::String::fromUTF8("多行滚动")),
       ktvModeBtn(juce::String::fromUTF8("双行KTV")),
       wholeLineBtn(juce::String::fromUTF8("整行")),
       lineHighlightBtn(juce::String::fromUTF8("扫色")),
-      wordHighlightBtn(juce::String::fromUTF8("逐字"))
+      wordHighlightBtn(juce::String::fromUTF8("逐字")),
+      aboutSupportBtn(juce::String("v") + appinfo::kAppVersion + juce::String::fromUTF8(" · 关于与支持 ☕"))
 {
     sectionList.setRowHeight(32);
     sectionList.setColour(juce::ListBox::backgroundColourId, juce::Colours::transparentBlack);
@@ -55,11 +59,20 @@ SidebarPanel::SidebarPanel(std::function<void(const AppearanceSettings&)> onAppe
             onSettingsChanged(settings);
     };
 
+    aboutSupportBtn.setColour(juce::TextButton::buttonColourId, juce::Colour(0xFF151C28));
+    aboutSupportBtn.setColour(juce::TextButton::textColourOffId, juce::Colour(0xFF94A3B8));
+    aboutSupportBtn.setTooltip(juce::String::fromUTF8("查看版本、关注「青岛伟豪唱片」公众号、检查更新或赏一杯咖啡"));
+    aboutSupportBtn.onClick = [this] {
+        if (onAboutRequested)
+            onAboutRequested(aboutSupportBtn.getScreenBounds());
+    };
+
     addAndMakeVisible(scrollModeBtn);
     addAndMakeVisible(ktvModeBtn);
     addAndMakeVisible(wholeLineBtn);
     addAndMakeVisible(lineHighlightBtn);
     addAndMakeVisible(wordHighlightBtn);
+    addAndMakeVisible(aboutSupportBtn);
 
     updateToggleVisuals();
 }
@@ -231,7 +244,7 @@ void SidebarPanel::paint(juce::Graphics& g)
     }
 
     // 歌手分组图例（置于底部切换按钮上方）
-    const int legendY = getHeight() - 122;
+    const int legendY = getHeight() - 156;
     g.setColour(juce::Colour(0xFF1F2838));
     g.drawHorizontalLine(legendY - 6, 12.0f, static_cast<float>(getWidth() - 12));
 
@@ -261,29 +274,31 @@ void SidebarPanel::paint(juce::Graphics& g)
     };
 
     const int bottomW = getWidth() - 20;
-    drawSlotBg(juce::Rectangle<int>(10, getHeight() - 86, bottomW, 34));
-    drawSlotBg(juce::Rectangle<int>(10, getHeight() - 44, bottomW, 34));
+    drawSlotBg(juce::Rectangle<int>(10, getHeight() - 120, bottomW, 34));
+    drawSlotBg(juce::Rectangle<int>(10, getHeight() - 78, bottomW, 34));
 }
 
 void SidebarPanel::resized()
 {
     const int listTop = 124;
-    const int listBottom = std::max(listTop + 20, getHeight() - 134);
+    const int listBottom = std::max(listTop + 20, getHeight() - 168);
     sectionList.setBounds(6, listTop, getWidth() - 12, listBottom - listTop);
 
-    auto layoutSlot = juce::Rectangle<int>(13, getHeight() - 83, getWidth() - 26, 28);
+    auto layoutSlot = juce::Rectangle<int>(13, getHeight() - 117, getWidth() - 26, 28);
     const int half1 = layoutSlot.getWidth() / 2;
     scrollModeBtn.setBounds(layoutSlot.removeFromLeft(half1 - 2));
     layoutSlot.removeFromLeft(4);
     ktvModeBtn.setBounds(layoutSlot);
 
-    auto hlSlot = juce::Rectangle<int>(13, getHeight() - 41, getWidth() - 26, 28);
+    auto hlSlot = juce::Rectangle<int>(13, getHeight() - 75, getWidth() - 26, 28);
     const int third = (hlSlot.getWidth() - 6) / 3;
     wholeLineBtn.setBounds(hlSlot.removeFromLeft(third));
     hlSlot.removeFromLeft(3);
     lineHighlightBtn.setBounds(hlSlot.removeFromLeft(third));
     hlSlot.removeFromLeft(3);
     wordHighlightBtn.setBounds(hlSlot);
+
+    aboutSupportBtn.setBounds(10, getHeight() - 36, getWidth() - 20, 26);
 }
 
 } // namespace studiolyric

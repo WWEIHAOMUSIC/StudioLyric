@@ -1,0 +1,42 @@
+name: "🐛 Bug Report / 问题反馈"
+description: "Report a bug or DAW compatibility issue / 反馈 Bug 或宿主兼容性问题"
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve **StudioLyric**! / 感谢反馈，帮助我们把 StudioLyric 打磨得更好用！
+  - type: input
+    id: daw
+    attributes:
+      label: "DAW & Version / 宿主软件与版本"
+      placeholder: "e.g., Studio One 7.0 / Cubase 14 Pro / Standalone"
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: "OS & Version / 操作系统版本"
+      placeholder: "e.g., macOS 15.3 (Apple Silicon M2)"
+    validations:
+      required: true
+  - type: input
+    id: plugin_version
+    attributes:
+      label: "StudioLyric Version / 插件版本"
+      placeholder: "e.g., v2.2.1"
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: "What happened? / 问题描述与复现步骤"
+      placeholder: "Describe what you expected vs. what actually happened..."
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: "Sample LRC/SRT or Screenshots (Optional) / 触发问题的歌词片段或截图（可选）"
+      render: text

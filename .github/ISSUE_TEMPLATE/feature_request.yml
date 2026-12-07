@@ -1,0 +1,25 @@
+name: "✨ Feature Request / 功能建议"
+description: "Suggest a new feature for recording booths / 提出录音棚提词新需求或优化建议"
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: scenario
+    attributes:
+      label: "Studio Scenario / 你的录音棚使用场景"
+      placeholder: "When recording vocals in Studio One / Cubase, I often run into..."
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: "Proposed Feature / 期望的新功能或改进"
+      placeholder: "Describe how you would like it to work..."
+    validations:
+      required: true
+  - type: checkboxes
+    id: priority
+    attributes:
+      label: "Additional Context / 补充"
+      options:
+        - label: "I am willing to help test beta builds / 我愿意参与测试版验证"

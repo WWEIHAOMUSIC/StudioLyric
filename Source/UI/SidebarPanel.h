@@ -14,7 +14,8 @@ class SidebarPanel final : public juce::Component,
 {
 public:
     SidebarPanel(std::function<void(const AppearanceSettings&)> onAppearanceChange,
-                 std::function<void(double)> onJumpToTime);
+                 std::function<void(double)> onJumpToTime,
+                 std::function<void(juce::Rectangle<int>)> onAboutClick);
     ~SidebarPanel() override = default;
 
     void setDocument(const LrcDocument& doc);
@@ -42,6 +43,7 @@ private:
 
     std::function<void(const AppearanceSettings&)> onSettingsChanged;
     std::function<void(double)> onJumpRequested;
+    std::function<void(juce::Rectangle<int>)> onAboutRequested;
 
     LrcDocument document;
     AppearanceSettings settings;
@@ -58,6 +60,7 @@ private:
     juce::TextButton wholeLineBtn;
     juce::TextButton lineHighlightBtn;
     juce::TextButton wordHighlightBtn;
+    juce::TextButton aboutSupportBtn;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SidebarPanel)
 };
