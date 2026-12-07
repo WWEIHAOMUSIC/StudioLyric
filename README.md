@@ -9,11 +9,12 @@
 Built for **Studio One**, **Cubase**, and any VST3 host — by **Weihao-music (青岛伟豪音乐)**
 
 [![中文文档 README_CN](https://img.shields.io/badge/%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-%E6%9F%A5%E7%9C%8B%E4%B8%AD%E6%96%87%E8%AF%B4%E6%98%8E-E11D48?style=for-the-badge)](README_CN.md)
-[![Download v2.3.0](https://img.shields.io/badge/Download-v2.3.0%20macOS%20arm64-0284C7?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/WWEIHAOMUSIC/StudioLyric/releases)
+[![Download v2.3.0](https://img.shields.io/badge/Download-v2.3.0%20macOS%20%2B%20Windows-0284C7?style=for-the-badge)](https://github.com/WWEIHAOMUSIC/StudioLyric/releases)
 [![Ko-fi](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Ko--fi-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/weihaomusic)
 [![Afdian](https://img.shields.io/badge/%E7%88%B1%E5%8F%91%E7%94%B5-Afdian%20(CN)-7C3AED?style=for-the-badge)](https://ifdian.net/a/weihaomusic)
 
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](LICENSE)
+[![Platforms](https://img.shields.io/badge/Platforms-macOS%20arm64%20%7C%20Windows%20x64-000000.svg)](https://github.com/WWEIHAOMUSIC/StudioLyric/releases)
 [![Format](https://img.shields.io/badge/Format-VST3%20%2B%20Standalone-38BDF8.svg)](https://github.com/WWEIHAOMUSIC/StudioLyric/releases)
 [![UI Language](https://img.shields.io/badge/UI-English%20%2F%20%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-10B981.svg)](#key-features)
 [![Framework](https://img.shields.io/badge/Built%20with-JUCE%208%20%2B%20C%2B%2B20-F59E0B.svg)](https://juce.com)
@@ -61,34 +62,43 @@ flowchart LR
 
 ---
 
-## Quick Installation (macOS Apple Silicon)
+## Quick Installation (macOS & Windows)
 
-1. Download **`StudioLyric-v2.3.0-macOS-arm64.zip`** from the [GitHub Releases](https://github.com/WWEIHAOMUSIC/StudioLyric/releases) page and unzip it.
+### macOS (Apple Silicon `arm64`)
+1. Download **`StudioLyric-v2.3.0-macOS-arm64.zip`** from [GitHub Releases](https://github.com/WWEIHAOMUSIC/StudioLyric/releases) and unzip it.
 2. Double-click **`一键安装VST3.command`** (or manually copy `StudioLyric.vst3` into `~/Library/Audio/Plug-Ins/VST3/`).
-3. Rescan plugins in **Studio One** or **Cubase**, insert **`StudioLyric`** on any track or bus, and drag in `sample_demo.lrc` or press `Cmd+V` to paste lyrics.
+3. Rescan plugins in **Studio One** or **Cubase**, insert **`StudioLyric`** on any track, and drag in `sample_demo.lrc` or press `Cmd+V` to paste lyrics.
 4. You can also launch **`StudioLyric.app`** standalone to prepare, edit, or tap-sync lyrics before the session starts.
 
-> **macOS Gatekeeper Note**: Because open-source community builds are ad-hoc signed, if macOS displays a warning on first launch, run:
+> **macOS Gatekeeper Note**: If macOS displays an unverified developer prompt on first launch, run:
 > ```bash
 > xattr -cr ~/Library/Audio/Plug-Ins/VST3/StudioLyric.vst3
 > ```
+
+### Windows 10/11 (`x64` Beta)
+1. Download **`StudioLyric-v2.3.0-Windows-x64.zip`** from [GitHub Releases](https://github.com/WWEIHAOMUSIC/StudioLyric/releases) and unzip it.
+2. Double-click **`一键安装VST3.bat`** (or manually copy `StudioLyric.vst3` into `C:\Program Files\Common Files\VST3\`).
+3. Rescan VST3 plugins in **Studio One** or **Cubase**, or run **`StudioLyric.exe`** standalone.
+4. When using Wireless iPad Cast for the first time, allow Private Networks in the Windows Firewall prompt so your iPad on the same Wi-Fi can connect.
 
 ---
 
 ## Build from Source
 
-Requirements: macOS 12+ (Apple Silicon), Xcode Command Line Tools, CMake 3.22+, Ninja.
-
-```bash
-git clone https://github.com/WWEIHAOMUSIC/StudioLyric.git
-cd StudioLyric
-
-cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build --config Release
-
-# Run unit tests
-ctest --test-dir build --output-on-failure -V
-```
+- **macOS** (Apple Silicon, Xcode CLT, CMake 3.22+, Ninja):
+  ```bash
+  git clone https://github.com/WWEIHAOMUSIC/StudioLyric.git && cd StudioLyric
+  cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+  cmake --build build --config Release
+  ctest --test-dir build --output-on-failure -V
+  ```
+- **Windows** (Visual Studio 2022, CMake 3.22+):
+  ```powershell
+  git clone https://github.com/WWEIHAOMUSIC/StudioLyric.git; cd StudioLyric
+  cmake -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_BUILD_TYPE=Release
+  cmake --build build --config Release --target StudioLyric_VST3 StudioLyric_Standalone LrcParserTests -- /m
+  ctest --test-dir build -C Release --output-on-failure -V
+  ```
 
 JUCE 8 (`8.0.17-security`) is fetched automatically via CMake `FetchContent`.
 
@@ -131,9 +141,8 @@ Looking for **custom studio branding, multi-booth deployment, or commercial dual
 - [x] **v2.1**: Active-line visual spotlight & zoom, SubRip `.srt` import/export, zero-dependency LAN QR wireless iPad casting
 - [x] **v2.2**: Strict intro/interlude countdown engine, Whole-Line highlight mode, Smart Paste auto-formatter, Tap-to-Sync workbench, manual stepping
 - [x] **v2.2.1**: Open-source release (AGPLv3), embedded About & Support panel, Ko-fi & WeChat community integration
-- [x] **v2.3.0**: Full bilingual UI (English / 简体中文 auto-detect + one-click switch across desktop, booth & iPad) and Afdian support
-- [ ] **v2.4**: Windows 10/11 VST3 + Standalone (`x64`) & GitHub Actions automated cross-platform builds
-- [ ] **v2.5**: Signed & notarized macOS `.dmg` + Windows installer, vocal-track onset assist
+- [x] **v2.3.0**: Full bilingual UI (English / 简体中文 auto-detect + one-click switch across desktop, booth & iPad), Windows 10/11 (`x64` Beta) port + GitHub Actions CI, and Afdian support
+- [ ] **v2.4**: Signed & notarized macOS `.dmg` + Windows installer, macOS Universal (`arm64` + `x86_64`), vocal-track onset assist
 
 ---
 

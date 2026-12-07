@@ -4,9 +4,12 @@
 #include <cmath>
 #include <iomanip>
 #include <sstream>
+#include <string>
 
 #if JUCE_MAC
 #include <CoreFoundation/CoreFoundation.h>
+#elif JUCE_WINDOWS
+#include <windows.h>
 #endif
 
 namespace studiolyric
@@ -470,6 +473,22 @@ juce::String LrcParser::decodeBytesWithFallback(const void* data, size_t sizeByt
                 return juce::String::fromUTF8(utf8Buffer.data());
             }
             CFRelease(cfStr);
+        }
+    }
+#elif JUCE_WINDOWS
+    const UINT codePages[] = { 936u, 54936u, 950u, 1252u };
+    for (UINT cp : codePages)
+    {
+        const DWORD flags = (cp == 54936u) ? 0u : MB_ERR_INVALID_CHARS;
+        const int wideLen = MultiByteToWideChar(cp, flags, charPtr, remaining, nullptr, 0);
+        if (wideLen > 0)
+        {
+            std::wstring wideBuf(static_cast<size_t>(wideLen), L'\0');
+            if (MultiByteToWideChar(cp, flags, charPtr, remaining, wideBuf.data(), wideLen) > 0)
+            {
+                if (wideBuf.find(static_cast<wchar_t>(0xFFFD)) == std::wstring::npos)
+                    return juce::String(wideBuf.data(), static_cast<size_t>(wideLen));
+            }
         }
     }
 #endif

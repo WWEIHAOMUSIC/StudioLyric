@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <iomanip>
 #include <sstream>
 
@@ -99,12 +100,20 @@ juce::String RemoteSyncServer::detectBestLanIpAddress()
 #endif
 
     const auto addrs = juce::IPAddress::getAllAddresses(false);
+    juce::String fallbackPublicIp;
     for (const auto& a : addrs)
     {
         const auto s = a.toString();
-        if (a != juce::IPAddress::local() && !s.startsWith("127.") && !s.startsWith("169.254.") && s.containsChar('.'))
+        if (a == juce::IPAddress::local() || s.startsWith("127.") || s.startsWith("169.254.") || !s.containsChar('.'))
+            continue;
+        if (s.startsWith("192.168.") || s.startsWith("10.") || s.startsWith("172."))
             return s;
+        if (fallbackPublicIp.isEmpty())
+            fallbackPublicIp = s;
     }
+
+    if (fallbackPublicIp.isNotEmpty())
+        return fallbackPublicIp;
 
     return "127.0.0.1";
 }
@@ -446,7 +455,7 @@ std::string RemoteSyncServer::buildLyricsPayloadJson(const LrcDocument& doc,
 
 const std::string& RemoteSyncServer::getMobileWebAppHtml()
 {
-    static const std::string html = R"HTML(<!DOCTYPE html>
+    static const std::string html = std::string(R"HTML(<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
@@ -518,7 +527,7 @@ html,body{width:100%;height:100%;overflow:hidden;font-family:-apple-system,"Ping
   <button id="btnLang">EN</button>
   <button id="btnFull">全屏</button>
 </div>
-<script>
+)HTML") + R"HTML(<script>
 let doc=null,app={},st={t:0,playing:false,rec:false,bpm:120,bar:1,beat:1,sigNum:4,sigDen:4,offsetMs:0,manualIdx:-1,lang:'zh',rev:0};
 let lastFetchPerf=performance.now(),smoothT=0,loadedRev=0,totalDur=0;
 let localScale=1.0,localMirror=false,localLayoutOverride=null,localWholeOverride=null,localLangOverride=null,ctrlTimer=null,wakeLock=null;

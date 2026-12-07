@@ -9,11 +9,12 @@
 完美适配 **Studio One**、**Cubase** 等主流 VST3 宿主 —— **青岛伟豪音乐（Weihao-music）** 开源出品
 
 [![English Docs](https://img.shields.io/badge/English-View%20English%20README-334155?style=for-the-badge)](README.md)
-[![下载 v2.3.0](https://img.shields.io/badge/%E7%AB%8B%E5%8D%B3%E4%B8%8B%E8%BD%BD-v2.3.0%20macOS%20arm64-0284C7?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/WWEIHAOMUSIC/StudioLyric/releases)
+[![下载 v2.3.0](https://img.shields.io/badge/%E7%AB%8B%E5%8D%B3%E4%B8%8B%E8%BD%BD-v2.3.0%20macOS%20%2B%20Windows-0284C7?style=for-the-badge)](https://github.com/WWEIHAOMUSIC/StudioLyric/releases)
 [![爱发电支持](https://img.shields.io/badge/%E5%9B%BD%E5%86%85%E6%94%AF%E6%8C%81-%E7%88%B1%E5%8F%91%E7%94%B5%20(%E5%BE%AE%E4%BF%A1%2F%E6%94%AF%E4%BB%98%E5%AE%9D)-7C3AED?style=for-the-badge)](https://ifdian.net/a/weihaomusic)
 [![Ko-fi](https://img.shields.io/badge/%E6%B5%B7%E5%A4%96%E6%89%93%E8%B5%8F-Ko--fi%20%E5%92%96%E5%95%A1-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/weihaomusic)
 
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](LICENSE)
+[![Platforms](https://img.shields.io/badge/%E6%94%AF%E6%8C%81%E5%B9%B3%E5%8F%B0-macOS%20arm64%20%7C%20Windows%20x64-000000.svg)](https://github.com/WWEIHAOMUSIC/StudioLyric/releases)
 [![Format](https://img.shields.io/badge/Format-VST3%20%2B%20Standalone-38BDF8.svg)](https://github.com/WWEIHAOMUSIC/StudioLyric/releases)
 [![UI Language](https://img.shields.io/badge/%E7%95%8C%E9%9D%A2%E8%AF%AD%E8%A8%80-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87%20%2F%20English-10B981.svg)](#核心特性)
 [![Framework](https://img.shields.io/badge/Built%20with-JUCE%208%20%2B%20C%2B%2B20-F59E0B.svg)](https://juce.com)
@@ -61,34 +62,43 @@ flowchart LR
 
 ---
 
-## 30 秒快速安装（macOS Apple Silicon）
+## 30 秒快速安装（macOS & Windows）
 
+### macOS（Apple Silicon `arm64`）
 1. 前往 [GitHub Releases](https://github.com/WWEIHAOMUSIC/StudioLyric/releases) 下载最新版 **`StudioLyric-v2.3.0-macOS-arm64.zip`** 并解压。
 2. 双击运行包内的 **`一键安装VST3.command`**（或手动将 `StudioLyric.vst3` 复制到 `~/Library/Audio/Plug-Ins/VST3/`）。
-3. 在 **Studio One** 或 **Cubase** 中重新扫描插件，在任意音轨/总线上插入 **`StudioLyric`**，拖入包内自带的 `sample_demo.lrc` 或按 `Cmd+V` 粘贴歌词即可使用。
+3. 在 **Studio One** 或 **Cubase** 中重新扫描插件，在任意音轨/总线上插入 **`StudioLyric`**，拖入 `sample_demo.lrc` 或按 `Cmd+V` 粘贴歌词即可使用。
 4. 也可直接打开 **`StudioLyric.app`** 独立版，在正式开录前提前排版、敲点打轴和预览效果。
 
-> **macOS 首次打开提示说明**：开源社区版采用本地签名，若系统提示「无法验证开发者」，在终端执行一行即可放行：
+> **macOS 首次打开提示说明**：若系统提示「无法验证开发者」，在终端执行一行即可放行：
 > ```bash
 > xattr -cr ~/Library/Audio/Plug-Ins/VST3/StudioLyric.vst3
 > ```
+
+### Windows 10/11（`x64` Beta）
+1. 前往 [GitHub Releases](https://github.com/WWEIHAOMUSIC/StudioLyric/releases) 下载最新版 **`StudioLyric-v2.3.0-Windows-x64.zip`** 并完整解压。
+2. 双击运行 **`一键安装VST3.bat`**（会自动请求管理员权限复制到 `C:\Program Files\Common Files\VST3\`，也可手动复制）。
+3. 重新打开 **Studio One** / **Cubase** 扫描插件即可加载，或直接运行 **`StudioLyric.exe`** 独立版。
+4. 首次开启「局域网无线投屏」时若弹出 Windows 防火墙提示，请勾选允许**专用网络**访问，同一 Wi-Fi 下的 iPad / 手机即可扫码直连。
 
 ---
 
 ## 从源码编译
 
-环境要求：macOS 12+（Apple Silicon）、Xcode Command Line Tools、CMake 3.22+、Ninja。
-
-```bash
-git clone https://github.com/WWEIHAOMUSIC/StudioLyric.git
-cd StudioLyric
-
-cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build --config Release
-
-# 运行单元测试
-ctest --test-dir build --output-on-failure -V
-```
+- **macOS**（Apple Silicon、Xcode CLT、CMake 3.22+、Ninja）：
+  ```bash
+  git clone https://github.com/WWEIHAOMUSIC/StudioLyric.git && cd StudioLyric
+  cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+  cmake --build build --config Release
+  ctest --test-dir build --output-on-failure -V
+  ```
+- **Windows**（Visual Studio 2022、CMake 3.22+）：
+  ```powershell
+  git clone https://github.com/WWEIHAOMUSIC/StudioLyric.git; cd StudioLyric
+  cmake -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_BUILD_TYPE=Release
+  cmake --build build --config Release --target StudioLyric_VST3 StudioLyric_Standalone LrcParserTests -- /m
+  ctest --test-dir build -C Release --output-on-failure -V
+  ```
 
 CMake 会通过 `FetchContent` 自动拉取官方 JUCE 8（`8.0.17-security`）进行编译。
 
@@ -134,9 +144,8 @@ CMake 会通过 `FetchContent` 自动拉取官方 JUCE 8（`8.0.17-security`）�
 - [x] **v2.1**：当前演唱行放大与聚光聚焦、SubRip `.srt` 导入导出、零依赖局域网二维码 iPad 无线投屏
 - [x] **v2.2**：前奏/真间奏精准倒数引擎、整行高亮不扫色模式、纯文本粘贴智能排版、原创歌敲点打轴工作台与手动翻句
 - [x] **v2.2.1**：GNU AGPLv3 正式开源发布、插件内置「关于与支持」弹窗、Ko-fi 赞赏与公众号社区接入
-- [x] **v2.3.0**：全软件中英文双语系统（自动跟随系统 + 一键热切，联动主窗/副屏/iPad 投屏）与爱发电国内支持通道
-- [ ] **v2.4**：Windows 10/11 VST3 & Standalone 独立版移植 + GitHub Actions 自动构建
-- [ ] **v2.5**：官方签名公证安装包、音频人声节拍辅助自动对齐
+- [x] **v2.3.0**：全软件中英文双语系统（自动跟随系统 + 一键热切，联动主窗/副屏/iPad 投屏）、Windows 10/11 (`x64` Beta) 移植与云端自动构建、爱发电国内支持通道
+- [ ] **v2.4**：官方签名公证安装包、macOS Universal 通用版、音频人声节拍辅助自动对齐
 
 ---
 

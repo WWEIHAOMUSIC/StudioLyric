@@ -26,11 +26,11 @@
 
 ---
 
-## 四、后续待办：跨平台计划（Windows 版本，暂缓）
+## 四、跨平台计划（Windows 版本，✅ 已于 V2.3.0 完成移植与云端自动构建）
 
-> 基于 JUCE 8 + CMake 架构天然跨平台，后续需要时只需补齐少量平台差异即可输出 Windows VST3（Studio One / Cubase Windows 版）与 Standalone `.exe`（无线投屏网络层已采用跨平台 `juce::StreamingSocket`，无需重写）。
+> 基于 JUCE 8 + CMake 架构天然跨平台，已于 V2.3.0 完成 Windows 10/11 (`x64` Beta) 全量代码适配与 GitHub Actions (`windows-latest`) 云端自动构建打包。
 
-- [ ] **CMake 构建配置适配（`CMakeLists.txt`）**：区分 `if(APPLE)` / `elseif(WIN32)` VST3 安装目录与 MSVC `/utf-8` 选项。
-- [ ] **Windows 中文字体渲染（`Source/UI/LookAndFeel.h`）**：新增 `#elif JUCE_WINDOWS` 指定 `"Microsoft YaHei UI"` + Direct2D 高 DPI。
-- [ ] **GBK / GB18030 中文编码兜底（`Source/Model/LrcParser.cpp`）**：新增 `#elif JUCE_WINDOWS` 调用 Win32 `MultiByteToWideChar(54936, ...)`。
-- [ ] **编译与分发**：本机 Visual Studio 2022 编译，或配置 GitHub Actions (`windows-latest`) 云端自动构建与打包。
+- [x] **CMake 构建配置适配（`CMakeLists.txt`）**：区分 `if(APPLE)` / `else()` VST3 安装逻辑与 MSVC `/utf-8` + `NOMINMAX` 选项。
+- [x] **Windows 中文字体渲染（`Source/UI/LookAndFeel.h`）**：新增 `#elif JUCE_WINDOWS` 指定 `"Microsoft YaHei UI"`。
+- [x] **GBK / GB18030 中文编码兜底（`Source/Model/LrcParser.cpp`）**：新增 `#elif JUCE_WINDOWS` 调用 Win32 `MultiByteToWideChar`（936 / 54936 / 950 / 1252）。
+- [x] **编译与分发**：已配置 GitHub Actions (`.github/workflows/build-windows.yml`) 云端自动构建 `StudioLyric.vst3` + `StudioLyric.exe` 并附带 `一键安装VST3.bat` 自动上传至 GitHub Release。

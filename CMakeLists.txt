@@ -9,6 +9,16 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 if(APPLE)
     set(CMAKE_OSX_ARCHITECTURES "arm64" CACHE STRING "Target macOS architecture")
     set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Minimum macOS deployment target")
+    set(STUDIO_LYRIC_COPY_PLUGIN TRUE)
+    set(STUDIO_LYRIC_VST3_COPY_DIR "$ENV{HOME}/Library/Audio/Plug-Ins/VST3")
+else()
+    set(STUDIO_LYRIC_COPY_PLUGIN FALSE)
+    set(STUDIO_LYRIC_VST3_COPY_DIR "${CMAKE_BINARY_DIR}/vst3_install")
+endif()
+
+if(MSVC)
+    add_compile_options(/utf-8)
+    add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
 endif()
 
 include(FetchContent)
@@ -22,8 +32,6 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(JUCE)
 
-set(STUDIO_LYRIC_VST3_COPY_DIR "$ENV{HOME}/Library/Audio/Plug-Ins/VST3")
-
 juce_add_plugin(StudioLyric
     COMPANY_NAME "Weihao-music"
     COMPANY_WEBSITE "https://github.com/WWEIHAOMUSIC/StudioLyric"
@@ -33,7 +41,7 @@ juce_add_plugin(StudioLyric
     NEEDS_MIDI_OUTPUT FALSE
     IS_MIDI_EFFECT FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS TRUE
-    COPY_PLUGIN_AFTER_BUILD TRUE
+    COPY_PLUGIN_AFTER_BUILD ${STUDIO_LYRIC_COPY_PLUGIN}
     VST3_COPY_DIR "${STUDIO_LYRIC_VST3_COPY_DIR}"
     PLUGIN_MANUFACTURER_CODE AgAu
     PLUGIN_CODE StLy

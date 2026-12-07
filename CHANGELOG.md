@@ -8,6 +8,7 @@ All notable changes to **StudioLyric** by **Weihao-music (青岛伟豪音乐)** 
 - Localized all desktop UI surfaces (top toolbar, sidebar, karaoke stage, empty states, countdown lamps, HUD, appearance panel, smart paste overlay, Tap-to-Sync workbench, lyric editor table, detached Booth Window, Wireless Cast popover, and About & Support panel).
 - **Bilingual Wireless iPad Web Client**: Synchronizes language with the DAW plugin automatically (even when the plugin UI window is closed) and adds an independent `EN / 中文` toggle in the mobile control bar.
 - **Afdian (爱发电) Support Channel**: Integrated `https://ifdian.net/a/weihaomusic` into the About & Support popup, `.github/FUNDING.yml`, Issue templates, and bilingual READMEs alongside Ko-fi (`https://ko-fi.com/weihaomusic`).
+- **Windows 10/11 (`x64` Beta) Cross-Platform Port & CI**: Added MSVC `/utf-8` CMake configuration, `"Microsoft YaHei UI"` font support, Win32 `MultiByteToWideChar` GBK/GB18030/Big5 fallback decoding, Windows LAN IP prioritization, one-click `一键安装VST3.bat`, and automated GitHub Actions (`windows-latest`) release packaging.
 
 ## [2.2.1] - 2026-12-07
 ### Added

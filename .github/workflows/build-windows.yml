@@ -1,0 +1,101 @@
+name: Build Windows x64 Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional existing Release tag to attach Windows zip (e.g. v2.3.0)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure CMake (Visual Studio 2022 x64)
+        shell: pwsh
+        run: |
+          cmake -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build VST3, Standalone & Unit Tests
+        shell: pwsh
+        run: |
+          cmake --build build --config Release --target StudioLyric_VST3 StudioLyric_Standalone LrcParserTests -- /m
+
+      - name: Run Unit Tests
+        shell: pwsh
+        run: |
+          ctest --test-dir build -C Release --output-on-failure -V
+
+      - name: Package Windows x64 ZIP
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            if ("${{ inputs.release_tag }}" -ne "") {
+              $tag = "${{ inputs.release_tag }}"
+            } else {
+              $tag = "dev"
+            }
+          }
+          $pkgName = "StudioLyric-$tag-Windows-x64"
+          $stage = "dist/$pkgName"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+
+          Copy-Item -Recurse -Force "build/StudioLyric_artefacts/Release/VST3/StudioLyric.vst3" "$stage/StudioLyric.vst3"
+          Copy-Item -Force "build/StudioLyric_artefacts/Release/Standalone/StudioLyric.exe" "$stage/StudioLyric.exe"
+          Copy-Item -Force "packaging/windows/一键安装VST3.bat" "$stage/一键安装VST3.bat"
+          Copy-Item -Force "sample_demo.lrc" "$stage/sample_demo.lrc"
+
+          @"
+          StudioLyric $tag (Windows x64 Beta) Quick Guide / 使用说明
+          Weihao-music (青岛伟豪音乐) | GNU AGPLv3
+          GitHub: https://github.com/WWEIHAOMUSIC/StudioLyric
+          爱发电 (CN): https://ifdian.net/a/weihaomusic
+          Ko-fi (Global): https://ko-fi.com/weihaomusic
+          微信公众号: 青岛伟豪唱片
+
+          1. Installation / 安装 VST3:
+             Double-click "一键安装VST3.bat" (or manually copy StudioLyric.vst3 into
+             C:\Program Files\Common Files\VST3\), then rescan VST3 plugins in Studio One / Cubase.
+          2. Standalone / 独立版:
+             Run StudioLyric.exe directly to prepare lyrics, Tap-to-Sync, or test iPad wireless casting.
+          3. Wireless iPad Cast Firewall Note / 无线投屏防火墙提示:
+             When Windows Firewall prompts on first Cast launch, allow Private Networks so your iPad on the same Wi-Fi can connect.
+          4. Bilingual UI / 中英文切换:
+             Click "EN / 中文" at the bottom of the left sidebar or inside Style / 外观.
+          "@ | Out-File -FilePath "$stage/README_INSTALL.txt" -Encoding utf8
+
+          $zipPath = "dist/$pkgName.zip"
+          Compress-Archive -Path $stage -DestinationPath $zipPath -Force
+          echo "ZIP_PATH=$zipPath" >> $env:GITHUB_ENV
+          echo "RELEASE_TAG=$tag" >> $env:GITHUB_ENV
+
+      - name: Upload Workflow Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: StudioLyric-Windows-x64
+          path: ${{ env.ZIP_PATH }}
+
+      - name: Attach Windows x64 ZIP to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          $tag = $env:RELEASE_TAG
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $env:ZIP_PATH --clobber
+          } else {
+            gh release create $tag $env:ZIP_PATH --title "StudioLyric $tag" --generate-notes
+          }

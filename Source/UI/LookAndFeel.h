@@ -10,6 +10,8 @@ inline juce::Font makeStudioFont(float height, bool bold = false)
 {
 #if JUCE_MAC
     return juce::Font(juce::FontOptions("PingFang SC", height, bold ? juce::Font::bold : juce::Font::plain));
+#elif JUCE_WINDOWS
+    return juce::Font(juce::FontOptions("Microsoft YaHei UI", height, bold ? juce::Font::bold : juce::Font::plain));
 #else
     return juce::Font(juce::FontOptions(height, bold ? juce::Font::bold : juce::Font::plain));
 #endif
