@@ -1,4 +1,5 @@
 #include "TapSyncView.h"
+#include "Model/Localization.h"
 #include "UI/LookAndFeel.h"
 
 #include <algorithm>
@@ -81,6 +82,36 @@ TapSyncView::TapSyncView(std::function<void(LrcDocument)> onDocumentUpdated,
     lineList.setOutlineThickness(1);
     lineList.setColour(juce::ListBox::outlineColourId, juce::Colour(0xFF232C3C));
     addAndMakeVisible(lineList);
+    applyLocalizedText();
+}
+
+void TapSyncView::setEnglish(bool en)
+{
+    isEnglish = en;
+    applyLocalizedText();
+    updateLiveClock(liveBaseTimeSec, liveIsPlaying, liveHasHost);
+    repaint();
+}
+
+void TapSyncView::applyLocalizedText()
+{
+    pasteBtn.setButtonText(tr(isEnglish, "粘贴纯文本", "Paste Text"));
+    resetBtn.setButtonText(tr(isEnglish, "重置打点", "Reset"));
+    finishBtn.setButtonText(tr(isEnglish, "完成去演唱 ✓", "Done & Sing ✓"));
+    tapBtn.setButtonText(tr(isEnglish, "敲点当前句  (空格 / 回车)", "Tap Current Line  (Space / Enter)"));
+    markEndBtn.setButtonText(tr(isEnglish, "标记上句结束 / 进间奏  (E)", "Mark Prev End / Interlude  (E)"));
+    undoBtn.setButtonText(tr(isEnglish, "撤销上一拍  (退格 / Z)", "Undo Last Tap  (Backspace / Z)"));
+    compLabel.setText(tr(isEnglish, "反应提前补偿:", "Latency Comp:"), juce::dontSendNotification);
+    compCombo.setTooltip(tr(isEnglish, "自动抵消人耳听到再按键的反应延迟，让敲点精准贴拍",
+                                       "Compensates human reaction time so taps land right on the beat"));
+
+    const int prevSel = compCombo.getSelectedId();
+    compCombo.clear(juce::dontSendNotification);
+    compCombo.addItem("0 ms", 1);
+    compCombo.addItem("-100 ms", 2);
+    compCombo.addItem(tr(isEnglish, "-150 ms (推荐)", "-150 ms (Rec)"), 3);
+    compCombo.addItem("-200 ms", 4);
+    compCombo.setSelectedId(prevSel > 0 ? prevSel : 3, juce::dontSendNotification);
 }
 
 void TapSyncView::setDocument(const LrcDocument& doc)
@@ -119,8 +150,8 @@ void TapSyncView::updateLiveClock(double currentBaseTimeSec, bool isPlaying, boo
 
     juce::String clk = LrcParser::formatTimestamp(currentBaseTimeSec, false);
     clk << "  ·  " << (hasHostSync
-                           ? (isPlaying ? juce::String::fromUTF8("宿主播放中") : juce::String::fromUTF8("等待宿主播放"))
-                           : (isPlaying ? juce::String::fromUTF8("试播中") : juce::String::fromUTF8("点击底部试播")));
+                           ? (isPlaying ? tr(isEnglish, "宿主播放中", "DAW Playing") : tr(isEnglish, "等待宿主播放", "DAW Stopped"))
+                           : (isPlaying ? tr(isEnglish, "试播中", "Playing") : tr(isEnglish, "点击底部试播", "Press Play")));
     clockLabel.setText(clk, juce::dontSendNotification);
 
     int timedCount = 0;
@@ -129,7 +160,9 @@ void TapSyncView::updateLiveClock(double currentBaseTimeSec, bool isPlaying, boo
             ++timedCount;
 
     progressLabel.setText(
-        juce::String::fromUTF8("已打点 ") + juce::String(timedCount) + " / " + juce::String(document.lines.size()) + juce::String::fromUTF8(" 句"),
+        isEnglish
+            ? ("Tapped " + juce::String(timedCount) + " / " + juce::String(document.lines.size()))
+            : (juce::String::fromUTF8("已打点 ") + juce::String(timedCount) + " / " + juce::String(document.lines.size()) + juce::String::fromUTF8(" 句")),
         juce::dontSendNotification);
 }
 
@@ -330,7 +363,10 @@ void TapSyncView::paint(juce::Graphics& g)
     {
         g.setColour(juce::Colour(0xFF94A3B8));
         g.setFont(makeStudioFont(20.0f, true));
-        g.drawText(juce::String::fromUTF8("暂无歌词  ·  点击右上角「粘贴纯文本」粘贴原创歌词"), stage, juce::Justification::centred, true);
+        g.drawText(tr(isEnglish,
+                      "暂无歌词  ·  点击右上角「粘贴纯文本」粘贴原创歌词",
+                      "No lyrics yet  ·  Click 'Paste Text' at top-right to load lyrics"),
+                   stage, juce::Justification::centred, true);
         return;
     }
 
@@ -339,10 +375,10 @@ void TapSyncView::paint(juce::Graphics& g)
     if (cursorIndex - 1 >= 0 && cursorIndex - 1 < static_cast<int>(document.lines.size()))
     {
         const auto& prev = document.lines[static_cast<size_t>(cursorIndex - 1)];
-        juce::String prevHeader = juce::String::fromUTF8("✓ 已打点  ");
+        juce::String prevHeader = tr(isEnglish, "✓ 已打点  ", "✓ Tapped  ");
         prevHeader << (prev.hasTimestamp ? LrcParser::formatTimestamp(prev.timeSeconds, false) : juce::String("--:--"));
         if (prev.endSeconds > prev.timeSeconds)
-            prevHeader << juce::String::fromUTF8("  →  句尾 ") << LrcParser::formatTimestamp(prev.endSeconds, false);
+            prevHeader << tr(isEnglish, "  →  句尾 ", "  →  End ") << LrcParser::formatTimestamp(prev.endSeconds, false);
 
         g.setFont(makeStudioFont(12.5f, true));
         g.setColour(juce::Colour(0xFF34D399).withAlpha(0.85f));
@@ -364,20 +400,25 @@ void TapSyncView::paint(juce::Graphics& g)
 
     if (allDone)
     {
-        g.setFont(makeStudioFont(28.0f, true));
+        g.setFont(makeStudioFont(26.0f, true));
         g.setColour(juce::Colour(0xFF34D399));
-        g.drawText(juce::String::fromUTF8("🎉 全部歌词已打点完成！点击右上角「完成去演唱」"), curRect.reduced(20.0f), juce::Justification::centred, true);
+        g.drawText(tr(isEnglish,
+                      "🎉 全部歌词已打点完成！点击右上角「完成去演唱」",
+                      "🎉 All lines synced! Click 'Done & Sing ✓' at top-right"),
+                   curRect.reduced(20.0f), juce::Justification::centred, true);
     }
     else
     {
         const auto& cur = document.lines[static_cast<size_t>(cursorIndex)];
         auto inner = curRect.reduced(20.0f, 14.0f);
 
-        juce::String badge = juce::String::fromUTF8("👉 即将敲点  第 ") + juce::String(cursorIndex + 1) + juce::String::fromUTF8(" 句");
+        juce::String badge = isEnglish
+            ? (juce::String::fromUTF8("👉 Next Tap · Line ") + juce::String(cursorIndex + 1))
+            : (juce::String::fromUTF8("👉 即将敲点  第 ") + juce::String(cursorIndex + 1) + juce::String::fromUTF8(" 句"));
         if (cur.section.isNotEmpty())
             badge << "  ·  " << cur.section;
         if (cur.group != SingerGroup::None)
-            badge << "  ·  " << singerGroupDisplayName(cur.group);
+            badge << "  ·  " << singerGroupLabel(cur.group, isEnglish);
 
         g.setFont(makeStudioFont(13.5f, true));
         g.setColour(juce::Colour(0xFF7DD3FC));
@@ -395,7 +436,7 @@ void TapSyncView::paint(juce::Graphics& g)
         const auto& nxt = document.lines[static_cast<size_t>(cursorIndex + 1)];
         g.setFont(makeStudioFont(12.0f, false));
         g.setColour(juce::Colour(0xFF64748B));
-        g.drawText(juce::String::fromUTF8("下一句预告"), nextRect.removeFromTop(18.0f), juce::Justification::centred, false);
+        g.drawText(tr(isEnglish, "下一句预告", "UP NEXT"), nextRect.removeFromTop(18.0f), juce::Justification::centred, false);
 
         g.setFont(makeStudioFont(20.0f, false));
         g.setColour(juce::Colour(0xFF94A3B8));

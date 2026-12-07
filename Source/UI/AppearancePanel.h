@@ -35,6 +35,7 @@ private:
     void openColourPicker(ColourSwatchButton& button, std::function<void(juce::Colour)> applyColour);
     void openBackgroundImagePicker();
     void updateBackgroundControlStates();
+    void applyLocalizedText();
     void notifyChanged();
 
     AppearanceSettings settings;
@@ -48,6 +49,7 @@ private:
     juce::Slider lineSpacingSlider;
     juce::ToggleButton beatCountdownToggle;
     juce::ToggleButton mirrorToggle;
+    juce::TextButton langCycleBtn;
 
     // 第二行：背景模式（纯色/渐变/图片）+ 本地选图 + 压暗遮罩 + 颜色选择器
     juce::Label bgModeLabel;

@@ -28,6 +28,7 @@ StudioLyricAudioProcessor::StudioLyricAudioProcessor()
         outCtx.timeSigNum = snap.timeSigNumerator;
         outCtx.timeSigDen = snap.timeSigDenominator;
         outCtx.offsetMs = offMs;
+        outCtx.isEnglish = getAppearanceSettings().isEnglish();
         return true;
     });
 }

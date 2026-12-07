@@ -43,7 +43,9 @@ public:
     {
         isKioskFullScreen = !isKioskFullScreen;
         juce::Desktop::getInstance().setKioskModeComponent(isKioskFullScreen ? &owner : nullptr, false);
-        fullScreenBtn.setButtonText(isKioskFullScreen ? juce::String::fromUTF8("退出全屏") : juce::String::fromUTF8("全屏"));
+        fullScreenBtn.setButtonText(isKioskFullScreen
+                                        ? tr(isEnglish, "退出全屏", "Exit Full")
+                                        : tr(isEnglish, "全屏", "Full"));
     }
 
     void exitFullScreenIfActive()
@@ -63,7 +65,20 @@ public:
     }
 
     void setDocument(const LrcDocument& doc) { karaokeView.setDocument(doc); }
-    void setAppearance(const AppearanceSettings& s) { karaokeView.setAppearance(s); }
+    void setAppearance(const AppearanceSettings& s)
+    {
+        karaokeView.setAppearance(s);
+        isEnglish = s.isEnglish();
+        mirrorBtn.setButtonText(tr(isEnglish, "镜像 (M)", "Mirror (M)"));
+        pinBtn.setButtonText(tr(isEnglish, "置顶 (T)", "Pin (T)"));
+        fullScreenBtn.setButtonText(isKioskFullScreen
+                                        ? tr(isEnglish, "退出全屏", "Exit Full")
+                                        : tr(isEnglish, "全屏", "Full"));
+        closeBtn.setButtonText(tr(isEnglish, "关闭", "Close"));
+        owner.setName(tr(isEnglish,
+                         "StudioLyric · 录音间纯歌词副屏（双击全屏）",
+                         "StudioLyric · Vocal Booth Display (Double-Click Fullscreen)"));
+    }
 
     void updatePlayback(const KaraokeRenderContext& ctx)
     {
@@ -104,6 +119,7 @@ private:
     BoothWindow& owner;
     KaraokeView karaokeView;
     bool isKioskFullScreen = false;
+    bool isEnglish = false;
 
     juce::TextButton mirrorBtn;
     juce::TextButton pinBtn;

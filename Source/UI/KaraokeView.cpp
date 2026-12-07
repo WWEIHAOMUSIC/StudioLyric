@@ -200,9 +200,10 @@ void KaraokeView::paint(juce::Graphics& g)
                     cueWidth,
                     cueHeight);
 
+                const bool en = settings.isEnglish();
                 const auto label = playbackState.isPreCount
-                    ? juce::String::fromUTF8("准备进唱")
-                    : juce::String::fromUTF8("间奏倒数");
+                    ? tr(en, "准备进唱", "GET READY")
+                    : tr(en, "间奏倒数", "INTERLUDE");
 
                 paintCountdownCue(g, cueArea, label, playbackState.countdownSeconds, playbackState.interludeTotalSec, playbackState.isPreCount);
             }
@@ -563,7 +564,7 @@ void KaraokeView::drawSecondaryLine(juce::Graphics& g,
 
     juce::String displayText = line.text;
     if (showGroupTag && line.group != SingerGroup::None)
-        displayText = "[" + singerGroupDisplayName(line.group) + "]  " + displayText;
+        displayText = "[" + singerGroupLabel(line.group, settings.isEnglish()) + "]  " + displayText;
 
     float fitted = fontSize;
     auto font = makeStudioFont(fitted, false);
@@ -628,7 +629,7 @@ void KaraokeView::drawLineBadges(juce::Graphics& g,
     if (line.section.isNotEmpty())
         pills.push_back({ line.section, settings.unsungColour });
     if (line.group != SingerGroup::None)
-        pills.push_back({ singerGroupDisplayName(line.group), singerGroupColour(line.group, settings.highlightColour) });
+        pills.push_back({ singerGroupLabel(line.group, settings.isEnglish()), singerGroupColour(line.group, settings.highlightColour) });
     if (line.vocalNote.isNotEmpty())
         pills.push_back({ juce::String::fromUTF8("♫ ") + line.vocalNote, juce::Colour(0xFF34D399) });
 
@@ -700,20 +701,39 @@ void KaraokeView::paintCountdownCue(juce::Graphics& g,
     g.setFont(makeStudioFont(13.5f, true));
     g.setColour(inUrgentWindow ? settings.highlightColour : settings.unsungColour);
 
+    const bool en = settings.isEnglish();
     juce::String caption = titleText;
     if (useBeatMode && inUrgentBeatWindow)
     {
         const int beatInt = std::clamp(static_cast<int>(std::ceil(beatsRemaining)), 1, beatsPerBar);
-        caption << juce::String::fromUTF8("  ·  剩 ") << beatInt << juce::String::fromUTF8(" 拍")
-                << " (" << juce::String(countdownSeconds, 1) << "s)";
-        if (isPreCount && beatInt <= 2)
-            caption << juce::String::fromUTF8("  ·  吸气进唱");
+        if (en)
+        {
+            caption << "  ·  " << beatInt << (beatInt == 1 ? " beat" : " beats")
+                    << " (" << juce::String(countdownSeconds, 1) << "s)";
+            if (isPreCount && beatInt <= 2)
+                caption << "  ·  Breathe";
+        }
+        else
+        {
+            caption << juce::String::fromUTF8("  ·  剩 ") << beatInt << juce::String::fromUTF8(" 拍")
+                    << " (" << juce::String(countdownSeconds, 1) << "s)";
+            if (isPreCount && beatInt <= 2)
+                caption << juce::String::fromUTF8("  ·  吸气进唱");
+        }
     }
     else if (useBeatMode)
     {
         const int barsLeft = std::max(1, static_cast<int>(std::ceil(beatsRemaining / static_cast<double>(beatsPerBar))));
-        caption << juce::String::fromUTF8("  ·  约 ") << barsLeft << juce::String::fromUTF8(" 小节  (")
-                << juce::String(countdownSeconds, 1) << "s)";
+        if (en)
+        {
+            caption << "  ·  ~" << barsLeft << (barsLeft == 1 ? " bar  (" : " bars  (")
+                    << juce::String(countdownSeconds, 1) << "s)";
+        }
+        else
+        {
+            caption << juce::String::fromUTF8("  ·  约 ") << barsLeft << juce::String::fromUTF8(" 小节  (")
+                    << juce::String(countdownSeconds, 1) << "s)";
+        }
     }
     else
     {
@@ -824,26 +844,29 @@ void KaraokeView::paintEmptyState(juce::Graphics& g, juce::Rectangle<float> area
     g.setColour(settings.highlightColour.withAlpha(0.55f));
     g.fillPath(dashedPath);
 
+    const bool en = settings.isEnglish();
     g.setColour(settings.highlightColour);
-    g.setFont(makeStudioFont(24.0f, true));
-    g.drawText(juce::String::fromUTF8("拖放 .lrc / .yrc 歌词文件到此处"),
+    g.setFont(makeStudioFont(23.0f, true));
+    g.drawText(tr(en, "拖放 .lrc / .yrc / .srt 歌词文件到此处", "Drop .lrc / .yrc / .srt / .txt Lyrics Here"),
                card.withTrimmedTop(42.0f).removeFromTop(36.0f),
                juce::Justification::centred,
                false);
 
     g.setColour(settings.unsungColour);
-    g.setFont(makeStudioFont(14.5f, false));
-    g.drawText(juce::String::fromUTF8("或点击顶部「导入」按钮  ·  支持逐字高亮、多歌手分组与独立副屏"),
+    g.setFont(makeStudioFont(14.0f, false));
+    g.drawText(tr(en, "或按 Cmd+V 粘贴纯文本自动排版  ·  支持逐字高亮、无线投屏与独立副屏",
+                      "Or press Cmd+V to smart-paste plain text  ·  Tap-to-Sync, iPad Cast & Booth Window"),
                card.withTrimmedTop(94.0f).removeFromTop(26.0f),
                juce::Justification::centred,
-               false);
+               true);
 
     g.setColour(settings.unsungColour.withAlpha(0.68f));
     g.setFont(makeStudioFont(12.5f, false));
-    g.drawText(juce::String::fromUTF8("自动随 Studio One / Cubase 工程保存，零延迟音频无损直通"),
+    g.drawText(tr(en, "自动随 Studio One / Cubase 工程保存，零延迟音频无损直通",
+                      "Recalls automatically with your DAW session · Zero-latency bit-accurate audio pass-through"),
                card.withTrimmedTop(140.0f).removeFromTop(24.0f),
                juce::Justification::centred,
-               false);
+               true);
 }
 
 void KaraokeView::paintBottomProgressAndHud(juce::Graphics& g, juce::Rectangle<float> bounds) const
@@ -870,13 +893,14 @@ void KaraokeView::paintBottomProgressAndHud(juce::Graphics& g, juce::Rectangle<f
     g.setColour(dotCol);
     g.fillEllipse(hudRect.getX(), hudRect.getCentreY() - dotSize * 0.5f, dotSize, dotSize);
 
+    const bool en = settings.isEnglish();
     juce::String leftText;
     if (renderCtx.isRecording)
-        leftText << juce::String::fromUTF8("录音中");
+        leftText << tr(en, "录音中", "Recording");
     else if (renderCtx.hasHostSync)
-        leftText << (renderCtx.isPlaying ? juce::String::fromUTF8("宿主播放中") : juce::String::fromUTF8("宿主已就绪"));
+        leftText << (renderCtx.isPlaying ? tr(en, "宿主播放中", "DAW Playing") : tr(en, "宿主已就绪", "DAW Ready"));
     else
-        leftText << juce::String::fromUTF8("独立试播");
+        leftText << tr(en, "独立试播", "Standalone");
 
     if (renderCtx.hasBeatInfo)
     {
@@ -890,6 +914,8 @@ void KaraokeView::paintBottomProgressAndHud(juce::Graphics& g, juce::Rectangle<f
     }
 
     leftText << "  ·  " << juce::String(renderCtx.bpm, 1) << " BPM";
+    if (!document.lines.empty() && !document.hasAnyTimedLine())
+        leftText << tr(en, "  ·  手动翻句 (↑/↓)", "  ·  Manual Step (↑/↓)");
 
     g.setColour(settings.unsungColour.withAlpha(0.78f));
     g.setFont(makeStudioFont(12.0f, false));
@@ -898,7 +924,7 @@ void KaraokeView::paintBottomProgressAndHud(juce::Graphics& g, juce::Rectangle<f
     juce::String rightText;
     if (std::abs(renderCtx.offsetMs) > 0.5f)
     {
-        rightText << juce::String::fromUTF8("偏移 ")
+        rightText << tr(en, "偏移 ", "Offset ")
                   << (renderCtx.offsetMs > 0.0f ? "+" : "")
                   << juce::String(static_cast<int>(std::round(renderCtx.offsetMs))) << "ms  ·  ";
     }

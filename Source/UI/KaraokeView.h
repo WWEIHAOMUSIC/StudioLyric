@@ -24,6 +24,7 @@ struct KaraokeRenderContext
     int timeSigDen = 4;
     float offsetMs = 0.0f;
     int manualSingableIndex = -1; // >= 0 时用于无时间戳纯文本歌词的手动翻页提词
+    bool isEnglish = false;
 };
 
 class KaraokeView final : public juce::Component

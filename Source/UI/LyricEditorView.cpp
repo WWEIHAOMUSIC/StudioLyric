@@ -1,4 +1,5 @@
 #include "LyricEditorView.h"
+#include "Model/Localization.h"
 #include "LookAndFeel.h"
 
 #include <algorithm>
@@ -83,10 +84,20 @@ public:
         };
     }
 
-    void setRowAndGroup(int newRow, SingerGroup group)
+    void setRowAndGroup(int newRow, SingerGroup group, bool en)
     {
         row = newRow;
         suppressNotify = true;
+        if (lastEnglish != en)
+        {
+            lastEnglish = en;
+            clear(juce::dontSendNotification);
+            addItem(juce::String::fromUTF8("—"), 1);
+            addItem(singerGroupLabel(SingerGroup::Lead, en), 2);
+            addItem(singerGroupLabel(SingerGroup::Chorus, en), 3);
+            addItem(singerGroupLabel(SingerGroup::Male, en), 4);
+            addItem(singerGroupLabel(SingerGroup::Female, en), 5);
+        }
         setSelectedId(static_cast<int>(group) + 1, juce::dontSendNotification);
         setColour(juce::ComboBox::textColourId,
                   group == SingerGroup::None
@@ -99,6 +110,7 @@ private:
     LyricEditorView& owner;
     int row = -1;
     bool suppressNotify = false;
+    bool lastEnglish = false;
 };
 
 class LyricEditorView::RowActionCell final : public juce::Component
@@ -126,7 +138,17 @@ public:
         addAndMakeVisible(deleteBtn);
     }
 
-    void setRow(int newRow) noexcept { row = newRow; }
+    void setRow(int newRow, bool en)
+    {
+        row = newRow;
+        if (lastEnglish != en)
+        {
+            lastEnglish = en;
+            stampBtn.setButtonText(tr(en, "打点", "Tap"));
+            stampBtn.setTooltip(tr(en, "将本行时间戳设为当前播放时间", "Stamp this line to current playhead time"));
+            deleteBtn.setButtonText(tr(en, "删", "Del"));
+        }
+    }
 
     void resized() override
     {
@@ -152,6 +174,7 @@ private:
     juce::TextButton plusBtn;
     juce::TextButton stampBtn;
     juce::TextButton deleteBtn;
+    bool lastEnglish = false;
 };
 
 LyricEditorView::LyricEditorView(std::function<void(LrcDocument)> onDocEdited,
@@ -202,6 +225,35 @@ LyricEditorView::LyricEditorView(std::function<void(LrcDocument)> onDocEdited,
     header.setStretchToFitActive(true);
 
     addAndMakeVisible(table);
+    applyLocalizedText();
+}
+
+void LyricEditorView::setEnglish(bool en)
+{
+    isEnglish = en;
+    applyLocalizedText();
+    table.updateContent();
+    table.repaint();
+}
+
+void LyricEditorView::applyLocalizedText()
+{
+    addRowBtn.setButtonText(tr(isEnglish, "+ 新增行", "+ Add Line"));
+    insertAtNowBtn.setButtonText(tr(isEnglish, "+ 当前时间插行", "+ Insert Now"));
+    sortBtn.setButtonText(tr(isEnglish, "按时间排序", "Sort Time"));
+    exportBtn.setButtonText(tr(isEnglish, "导出 .lrc", "Export"));
+    hintLabel.setText(tr(isEnglish,
+                         "双击改词/改段落/加批注  ·  行内输入 ∨ 可标记换气点",
+                         "Double-click to edit · Type ∨ inline for breath cue"),
+                      juce::dontSendNotification);
+
+    auto& header = table.getHeader();
+    header.setColumnName(kTimeCol, tr(isEnglish, "时间戳", "Time"));
+    header.setColumnName(kSectionCol, tr(isEnglish, "段落", "Section"));
+    header.setColumnName(kGroupCol, tr(isEnglish, "分组", "Role"));
+    header.setColumnName(kTextCol, tr(isEnglish, "歌词内容 (双击修改)", "Lyric Text (Double-Click)"));
+    header.setColumnName(kNoteCol, tr(isEnglish, "唱法批注", "Vocal Note"));
+    header.setColumnName(kActionsCol, tr(isEnglish, "微调与操作", "Nudge & Actions"));
 }
 
 void LyricEditorView::setDocument(const LrcDocument& doc)
@@ -323,7 +375,7 @@ juce::Component* LyricEditorView::refreshComponentForCell(int rowNumber, int col
             delete existingComponentToUpdate;
             cell = new GroupComboCell(*this);
         }
-        cell->setRowAndGroup(rowNumber, line.group);
+        cell->setRowAndGroup(rowNumber, line.group, isEnglish);
         return cell;
     }
 
@@ -335,7 +387,7 @@ juce::Component* LyricEditorView::refreshComponentForCell(int rowNumber, int col
             delete existingComponentToUpdate;
             cell = new RowActionCell(*this);
         }
-        cell->setRow(rowNumber);
+        cell->setRow(rowNumber, isEnglish);
         return cell;
     }
 
@@ -453,7 +505,7 @@ void LyricEditorView::deleteRow(int rowNumber)
 void LyricEditorView::addNewRow(bool atCurrentPlayTime)
 {
     LyricLine newLine;
-    newLine.text = juce::String::fromUTF8("新歌词行（双击修改）");
+    newLine.text = tr(isEnglish, "新歌词行（双击修改）", "New lyric line (double-click to edit)");
     newLine.group = SingerGroup::Lead;
 
     if (atCurrentPlayTime)

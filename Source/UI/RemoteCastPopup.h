@@ -12,7 +12,7 @@ class RemoteCastPopup final : public juce::Component,
                               private juce::Timer
 {
 public:
-    RemoteCastPopup(RemoteSyncServer& serverRef, std::function<void()> onStateChanged);
+    RemoteCastPopup(RemoteSyncServer& serverRef, bool isEnglish, std::function<void()> onStateChanged);
     ~RemoteCastPopup() override;
 
     void paint(juce::Graphics& g) override;
@@ -23,6 +23,7 @@ private:
     void refreshState();
 
     RemoteSyncServer& server;
+    bool isEnglish = false;
     std::function<void()> onServerStateChanged;
 
     QrMatrix qrMatrix;

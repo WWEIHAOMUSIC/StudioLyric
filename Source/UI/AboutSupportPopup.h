@@ -8,13 +8,14 @@ namespace studiolyric
 class AboutSupportPopup final : public juce::Component
 {
 public:
-    AboutSupportPopup();
+    explicit AboutSupportPopup(bool isEnglish = false);
     ~AboutSupportPopup() override = default;
 
     void paint(juce::Graphics& g) override;
     void resized() override;
 
 private:
+    bool isEnglish = false;
     juce::Image wechatQrImage;
 
     juce::Label titleLabel;
@@ -22,6 +23,7 @@ private:
     juce::Label wechatTitleLabel;
     juce::Label wechatTipLabel;
 
+    juce::TextButton afdianBtn;
     juce::TextButton kofiBtn;
     juce::TextButton githubBtn;
     juce::TextButton copyWechatBtn;

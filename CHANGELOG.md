@@ -2,6 +2,13 @@
 
 All notable changes to **StudioLyric** by **Weihao-music (青岛伟豪音乐)** are documented in this file.
 
+## [2.3.0] - 2026-12-07
+### Added
+- **Full Bilingual UI (English / 简体中文)**: Added `Source/Model/Localization.h` with automatic OS language detection on first launch (`AppLanguage::Auto`) and instant one-click switching (`EN / 中文`) in the sidebar footer and Appearance drawer.
+- Localized all desktop UI surfaces (top toolbar, sidebar, karaoke stage, empty states, countdown lamps, HUD, appearance panel, smart paste overlay, Tap-to-Sync workbench, lyric editor table, detached Booth Window, Wireless Cast popover, and About & Support panel).
+- **Bilingual Wireless iPad Web Client**: Synchronizes language with the DAW plugin automatically (even when the plugin UI window is closed) and adds an independent `EN / 中文` toggle in the mobile control bar.
+- **Afdian (爱发电) Support Channel**: Integrated `https://ifdian.net/a/weihaomusic` into the About & Support popup, `.github/FUNDING.yml`, Issue templates, and bilingual READMEs alongside Ko-fi (`https://ko-fi.com/weihaomusic`).
+
 ## [2.2.1] - 2026-12-07
 ### Added
 - Official open-source release under **GNU AGPLv3** with bilingual documentation (`README.md` / `README_CN.md`), GitHub Issue templates, and native `.github/FUNDING.yml` (Ko-fi & GitHub Sponsors).

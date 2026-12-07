@@ -17,6 +17,7 @@ public:
 
     // 打开面板并自动尝试读取系统剪贴板文本
     void openAndLoadClipboard();
+    void setEnglish(bool en);
 
     void paint(juce::Graphics& g) override;
     void resized() override;
@@ -24,8 +25,11 @@ public:
 
 private:
     void updateLivePreviewSummary();
+    void applyLocalizedText();
     void commitImport(bool goToTapSync);
     PlainTextFormatOptions currentOptions() const noexcept;
+
+    bool isEnglish = false;
 
     std::function<void(LrcDocument, bool)> onImport;
     std::function<void()> onCancel;

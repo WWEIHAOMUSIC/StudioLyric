@@ -17,7 +17,8 @@ SidebarPanel::SidebarPanel(std::function<void(const AppearanceSettings&)> onAppe
       wholeLineBtn(juce::String::fromUTF8("整行")),
       lineHighlightBtn(juce::String::fromUTF8("扫色")),
       wordHighlightBtn(juce::String::fromUTF8("逐字")),
-      aboutSupportBtn(juce::String("v") + appinfo::kAppVersion + juce::String::fromUTF8(" · 关于与支持 ☕"))
+      aboutSupportBtn(juce::String("v") + appinfo::kAppVersion + juce::String::fromUTF8(" · 关于 ☕")),
+      langToggleBtn("EN")
 {
     sectionList.setRowHeight(32);
     sectionList.setColour(juce::ListBox::backgroundColourId, juce::Colours::transparentBlack);
@@ -61,10 +62,18 @@ SidebarPanel::SidebarPanel(std::function<void(const AppearanceSettings&)> onAppe
 
     aboutSupportBtn.setColour(juce::TextButton::buttonColourId, juce::Colour(0xFF151C28));
     aboutSupportBtn.setColour(juce::TextButton::textColourOffId, juce::Colour(0xFF94A3B8));
-    aboutSupportBtn.setTooltip(juce::String::fromUTF8("查看版本、关注「青岛伟豪唱片」公众号、检查更新或赏一杯咖啡"));
     aboutSupportBtn.onClick = [this] {
         if (onAboutRequested)
             onAboutRequested(aboutSupportBtn.getScreenBounds());
+    };
+
+    langToggleBtn.setColour(juce::TextButton::buttonColourId, juce::Colour(0xFF1A2232));
+    langToggleBtn.setColour(juce::TextButton::textColourOffId, juce::Colour(0xFF7DD3FC));
+    langToggleBtn.onClick = [this] {
+        settings.language = settings.isEnglish() ? AppLanguage::Chinese : AppLanguage::English;
+        applyLocalizedText();
+        if (onSettingsChanged)
+            onSettingsChanged(settings);
     };
 
     addAndMakeVisible(scrollModeBtn);
@@ -73,7 +82,9 @@ SidebarPanel::SidebarPanel(std::function<void(const AppearanceSettings&)> onAppe
     addAndMakeVisible(lineHighlightBtn);
     addAndMakeVisible(wordHighlightBtn);
     addAndMakeVisible(aboutSupportBtn);
+    addAndMakeVisible(langToggleBtn);
 
+    applyLocalizedText();
     updateToggleVisuals();
 }
 
@@ -88,8 +99,33 @@ void SidebarPanel::setDocument(const LrcDocument& doc)
 void SidebarPanel::setAppearance(const AppearanceSettings& newSettings)
 {
     settings = newSettings;
+    applyLocalizedText();
     updateToggleVisuals();
     repaint();
+}
+
+void SidebarPanel::applyLocalizedText()
+{
+    const bool en = settings.isEnglish();
+    scrollModeBtn.setButtonText(tr(en, "多行滚动", "Scroll"));
+    ktvModeBtn.setButtonText(tr(en, "双行KTV", "Dual KTV"));
+    wholeLineBtn.setButtonText(tr(en, "整行", "Whole"));
+    lineHighlightBtn.setButtonText(tr(en, "扫色", "Sweep"));
+    wordHighlightBtn.setButtonText(tr(en, "逐字", "Word"));
+
+    wholeLineBtn.setTooltip(tr(en, "整行直接全亮（无扫色，不受逐字误差干扰）",
+                                   "Highlight the entire active line instantly without sweep jitter"));
+    lineHighlightBtn.setTooltip(tr(en, "整行从左到右平滑扫色",
+                                       "Smooth left-to-right karaoke fill across the active line"));
+    wordHighlightBtn.setTooltip(tr(en, "按逐字时间戳精确点亮（无逐字时自动降级扫色）",
+                                       "Exact word-by-word highlight (falls back to smooth sweep if untimed)"));
+
+    aboutSupportBtn.setButtonText(juce::String("v") + appinfo::kAppVersion + tr(en, " · 关于 ☕", " · About ☕"));
+    aboutSupportBtn.setTooltip(tr(en, "查看版本、关注「青岛伟豪唱片」公众号、爱发电/Ko-fi 支持与检查更新",
+                                      "Version info, Support on Ko-fi / Afdian, WeChat & GitHub Releases"));
+
+    langToggleBtn.setButtonText(en ? juce::String::fromUTF8("中文") : juce::String("EN"));
+    langToggleBtn.setTooltip(tr(en, "切换界面语言为 English", "Switch UI language to 简体中文"));
 }
 
 void SidebarPanel::setActiveTime(double effectiveTimeSec)
@@ -199,12 +235,13 @@ void SidebarPanel::paint(juce::Graphics& g)
     g.setColour(juce::Colour(0xFF283347));
     g.drawRoundedRectangle(card, 10.0f, 1.0f);
 
+    const bool en = settings.isEnglish();
     const auto title = document.metadata.title.isNotEmpty()
         ? document.metadata.title
-        : (document.sourceFileName.isNotEmpty() ? document.sourceFileName : juce::String::fromUTF8("未加载歌词"));
+        : (document.sourceFileName.isNotEmpty() ? document.sourceFileName : tr(en, "未加载歌词", "No Lyrics Loaded"));
     const auto artist = document.metadata.artist.isNotEmpty()
         ? document.metadata.artist
-        : juce::String::fromUTF8("拖放 .lrc / .yrc 导入");
+        : tr(en, "拖放 .lrc / .yrc / .srt 导入", "Drop .lrc / .yrc / .srt here");
 
     g.setFont(makeStudioFont(14.5f, true));
     g.setColour(juce::Colours::white);
@@ -216,7 +253,7 @@ void SidebarPanel::paint(juce::Graphics& g)
 
     // 格式与行数徽章
     auto badgeArea = card.reduced(10.0f, 8.0f).removeFromBottom(20.0f);
-    const auto fmt = document.detectedFormat.isNotEmpty() ? document.detectedFormat : juce::String::fromUTF8("等待导入");
+    const auto fmt = document.detectedFormat.isNotEmpty() ? document.detectedFormat : tr(en, "等待导入", "Ready");
     const auto fmtW = std::min(badgeArea.getWidth() * 0.62f, measureTextWidth(makeStudioFont(11.0f, true), fmt) + 14.0f);
     const auto fmtRect = badgeArea.removeFromLeft(fmtW);
 
@@ -228,19 +265,20 @@ void SidebarPanel::paint(juce::Graphics& g)
 
     g.setColour(juce::Colour(0xFF64748B));
     g.setFont(makeStudioFont(11.0f, false));
-    g.drawText(juce::String(document.lines.size()) + juce::String::fromUTF8(" 句"), badgeArea, juce::Justification::centredRight, false);
+    g.drawText(juce::String(document.lines.size()) + tr(en, " 句", " lines"), badgeArea, juce::Justification::centredRight, false);
 
     // 段落标题小标签
     g.setFont(makeStudioFont(11.5f, true));
     g.setColour(juce::Colour(0xFF64748B));
-    g.drawText(juce::String::fromUTF8("段落大纲"), 14, 102, getWidth() - 28, 20, juce::Justification::centredLeft, false);
+    g.drawText(tr(en, "段落大纲", "SECTIONS"), 14, 102, getWidth() - 28, 20, juce::Justification::centredLeft, false);
 
     if (sections.empty())
     {
         g.setFont(makeStudioFont(12.0f, false));
         g.setColour(juce::Colour(0xFF475569));
-        g.drawText(juce::String::fromUTF8("暂无段落标记\n可在编辑模式「段落」列添加"),
-                   14, 130, getWidth() - 28, 44, juce::Justification::centredLeft, true);
+        g.drawFittedText(tr(en, "暂无段落标记\n可在编辑模式「段落」列添加",
+                                "No section markers yet.\nAdd tags in Edit or Paste view."),
+                         14, 130, getWidth() - 28, 44, juce::Justification::centredLeft, 3);
     }
 
     // 歌手分组图例（置于底部切换按钮上方）
@@ -249,7 +287,8 @@ void SidebarPanel::paint(juce::Graphics& g)
     g.drawHorizontalLine(legendY - 6, 12.0f, static_cast<float>(getWidth() - 12));
 
     const SingerGroup groups[] = { SingerGroup::Lead, SingerGroup::Chorus, SingerGroup::Male, SingerGroup::Female };
-    int gx = 12;
+    int gx = 10;
+    const int stepW = (getWidth() - 20) / 4;
     for (auto grp : groups)
     {
         const int count = groupCounts[static_cast<int>(grp)];
@@ -259,10 +298,10 @@ void SidebarPanel::paint(juce::Graphics& g)
         g.setColour(col.withAlpha(itemAlpha));
         g.fillEllipse(static_cast<float>(gx), static_cast<float>(legendY) + 5.0f, 7.0f, 7.0f);
 
-        g.setFont(makeStudioFont(11.0f, false));
+        g.setFont(makeStudioFont(10.5f, false));
         g.setColour(juce::Colour(0xFFCBD5E1).withAlpha(itemAlpha));
-        g.drawText(singerGroupDisplayName(grp), gx + 10, legendY, 34, 18, juce::Justification::centredLeft, false);
-        gx += 46;
+        g.drawText(singerGroupLabel(grp, en), gx + 9, legendY, stepW - 9, 18, juce::Justification::centredLeft, true);
+        gx += stepW;
     }
 
     // 底部两个胶囊切换槽底框
@@ -298,7 +337,10 @@ void SidebarPanel::resized()
     hlSlot.removeFromLeft(3);
     wordHighlightBtn.setBounds(hlSlot);
 
-    aboutSupportBtn.setBounds(10, getHeight() - 36, getWidth() - 20, 26);
+    auto bottomRow = juce::Rectangle<int>(10, getHeight() - 36, getWidth() - 20, 26);
+    langToggleBtn.setBounds(bottomRow.removeFromRight(46));
+    bottomRow.removeFromRight(5);
+    aboutSupportBtn.setBounds(bottomRow);
 }
 
 } // namespace studiolyric

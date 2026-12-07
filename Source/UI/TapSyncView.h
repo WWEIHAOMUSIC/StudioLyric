@@ -19,6 +19,7 @@ public:
     ~TapSyncView() override = default;
 
     void setDocument(const LrcDocument& doc);
+    void setEnglish(bool en);
     void updateLiveClock(double currentBaseTimeSec, bool isPlaying, bool hasHostSync);
 
     void paint(juce::Graphics& g) override;
@@ -36,6 +37,7 @@ private:
     void resetAllTimestamps();
     double getReactionCompensationSec() const noexcept;
     void syncCursorToFirstUntimed();
+    void applyLocalizedText();
     void commitAndNotify();
 
     LrcDocument document;
@@ -43,6 +45,7 @@ private:
     double liveBaseTimeSec = 0.0;
     bool liveIsPlaying = false;
     bool liveHasHost = false;
+    bool isEnglish = false;
 
     std::function<void(LrcDocument)> onDocChanged;
     std::function<void()> onFinish;

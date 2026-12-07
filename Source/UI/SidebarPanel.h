@@ -40,6 +40,7 @@ private:
 
     void rebuildSectionsAndStats();
     void updateToggleVisuals();
+    void applyLocalizedText();
 
     std::function<void(const AppearanceSettings&)> onSettingsChanged;
     std::function<void(double)> onJumpRequested;
@@ -61,6 +62,7 @@ private:
     juce::TextButton lineHighlightBtn;
     juce::TextButton wordHighlightBtn;
     juce::TextButton aboutSupportBtn;
+    juce::TextButton langToggleBtn;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SidebarPanel)
 };

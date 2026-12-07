@@ -211,6 +211,7 @@ void RemoteSyncServer::updateLiveState(const KaraokeRenderContext& ctx)
         << ",\"sigDen\":" << ctx.timeSigDen
         << ",\"offsetMs\":" << static_cast<int>(std::round(ctx.offsetMs))
         << ",\"manualIdx\":" << ctx.manualSingableIndex
+        << ",\"lang\":\"" << (ctx.isEnglish ? "en" : "zh") << "\""
         << ",\"rev\":" << revSnapshot
         << "}";
 
@@ -407,6 +408,7 @@ std::string RemoteSyncServer::buildLyricsPayloadJson(const LrcDocument& doc,
         << ",\"mirror\":" << (app.mirrorHorizontal ? "true" : "false")
         << ",\"beatCount\":" << (app.showBeatCountdown ? "true" : "false")
         << ",\"light\":" << (app.isLightTheme() ? "true" : "false")
+        << ",\"lang\":\"" << (app.isEnglish() ? "en" : "zh") << "\""
         << "},\"lines\":[";
 
     bool firstLine = true;
@@ -422,7 +424,7 @@ std::string RemoteSyncServer::buildLyricsPayloadJson(const LrcDocument& doc,
             << ",\"text\":\"" << jsonEscape(l.text) << "\""
             << ",\"sec\":\"" << jsonEscape(l.section) << "\""
             << ",\"grp\":" << static_cast<int>(l.group)
-            << ",\"grpName\":\"" << jsonEscape(singerGroupDisplayName(l.group)) << "\""
+            << ",\"grpName\":\"" << jsonEscape(singerGroupLabel(l.group, app.isEnglish())) << "\""
             << ",\"grpColor\":\"" << colourToHexCss(singerGroupColour(l.group, app.highlightColour)) << "\""
             << ",\"note\":\"" << jsonEscape(l.vocalNote) << "\""
             << ",\"words\":[";
@@ -513,12 +515,13 @@ html,body{width:100%;height:100%;overflow:hidden;font-family:-apple-system,"Ping
   <button id="btnWhole">整行亮</button>
   <button id="btnLayout">双行KTV</button>
   <button id="btnMirror">镜像</button>
+  <button id="btnLang">EN</button>
   <button id="btnFull">全屏</button>
 </div>
 <script>
-let doc=null,app={},st={t:0,playing:false,rec:false,bpm:120,bar:1,beat:1,sigNum:4,sigDen:4,offsetMs:0,manualIdx:-1,rev:0};
+let doc=null,app={},st={t:0,playing:false,rec:false,bpm:120,bar:1,beat:1,sigNum:4,sigDen:4,offsetMs:0,manualIdx:-1,lang:'zh',rev:0};
 let lastFetchPerf=performance.now(),smoothT=0,loadedRev=0,totalDur=0;
-let localScale=1.0,localMirror=false,localLayoutOverride=null,localWholeOverride=null,ctrlTimer=null,wakeLock=null;
+let localScale=1.0,localMirror=false,localLayoutOverride=null,localWholeOverride=null,localLangOverride=null,ctrlTimer=null,wakeLock=null;
 
 const stage=document.getElementById('stage'),linesWrap=document.getElementById('linesWrap'),
 emptyTip=document.getElementById('emptyTip'),recRing=document.getElementById('recRing'),
@@ -527,6 +530,18 @@ cueBox=document.getElementById('cueBox'),cueText=document.getElementById('cueTex
 cueDots=document.getElementById('cueDots'),hudLeft=document.getElementById('hudLeft'),
 hudRight=document.getElementById('hudRight'),progressFill=document.getElementById('progressFill'),
 ctrlBar=document.getElementById('ctrlBar');
+
+function isEn(){return (localLangOverride||st.lang||app.lang||'zh')==='en';}
+function applyWebLang(){
+  const en=isEn();
+  document.title=en?'StudioLyric · Wireless Teleprompter':'StudioLyric · 无线提词屏';
+  emptyTip.innerHTML=en?'Connected to StudioLyric Cast<br>Waiting for lyrics from the studio...':'已连接 StudioLyric 无线提词服务<br>等待控制室加载歌词...';
+  document.getElementById('btnWhole').textContent=en?'Whole':'整行亮';
+  document.getElementById('btnLayout').textContent=en?'Dual KTV':'双行KTV';
+  document.getElementById('btnMirror').textContent=en?'Mirror':'镜像';
+  document.getElementById('btnLang').textContent=en?'中文':'EN';
+  document.getElementById('btnFull').textContent=en?'Full':'全屏';
+}
 
 function fmt(sec){sec=Math.max(0,sec);const m=Math.floor(sec/60),s=Math.floor(sec%60);return String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');}
 function escHtml(s){return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/∨/g,'<span class="breath">∨</span>');}
@@ -553,6 +568,10 @@ document.getElementById('btnLayout').onclick=e=>{
   const cur=localLayoutOverride!==null?localLayoutOverride:(app.layout||0);
   localLayoutOverride=cur===0?1:0;
   e.target.classList.toggle('on',localLayoutOverride===1);
+};
+document.getElementById('btnLang').onclick=()=>{
+  localLangOverride=isEn()?'zh':'en';
+  applyWebLang();
 };
 document.getElementById('btnFull').onclick=()=>{
   if(!document.fullscreenElement)document.documentElement.requestFullscreen?.().catch(()=>{});
@@ -583,6 +602,7 @@ async function fetchLyrics(){
       totalDur=Math.max(10,(last.t||0)+5);
     }
     songHeader.textContent=(doc.title||'StudioLyric')+(doc.artist?('  ·  '+doc.artist):'');
+    applyWebLang();
     applyTheme();
   }catch(e){}
 }
@@ -592,13 +612,15 @@ async function pollState(){
     const r=await fetch('/api/state',{cache:'no-store'});
     if(r.ok){
       const next=await r.json();
+      const langChanged=(next.lang!==st.lang);
       st=next;
+      if(langChanged)applyWebLang();
       if(!st.playing||Math.abs(st.t-smoothT)>0.08)smoothT=st.t;
       else smoothT+=(st.t-smoothT)*0.4;
       lastFetchPerf=performance.now();
       if(st.rev&&st.rev!==loadedRev)fetchLyrics();
     }
-  }catch(e){hudLeft.textContent='等待重连...';}
+  }catch(e){hudLeft.textContent=isEn()?'Reconnecting...':'等待重连...';}
   setTimeout(pollState,75);
 }
 
@@ -709,7 +731,10 @@ function render(){
       const useBeat=app.beatCount!==false;
       const dots=useBeat?sigNum:5;
       const lit=useBeat?Math.min(dots,Math.max(0,Math.ceil(beatsLeft))):Math.min(5,Math.max(0,Math.ceil(ev.cd)));
-      cueText.textContent=(ev.pre?'准备进唱':'间奏倒数')+(useBeat&&beatsLeft<=sigNum+0.2?` · 剩 ${Math.max(1,lit)} 拍 (${ev.cd.toFixed(1)}s)`:` · ${ev.cd.toFixed(1)}s`);
+      const en=isEn();
+      const title=ev.pre?(en?'GET READY':'准备进唱'):(en?'INTERLUDE':'间奏倒数');
+      const beatTxt=en?` · ${Math.max(1,lit)} ${Math.max(1,lit)===1?'beat':'beats'} (${ev.cd.toFixed(1)}s)`:` · 剩 ${Math.max(1,lit)} 拍 (${ev.cd.toFixed(1)}s)`;
+      cueText.textContent=title+(useBeat&&beatsLeft<=sigNum+0.2?beatTxt:` · ${ev.cd.toFixed(1)}s`);
       let dHtml='';
       for(let i=0;i<dots;i++)dHtml+=`<span class="dot ${i===0&&useBeat?'down':''} ${i<lit?'lit':''}"></span>`;
       cueDots.innerHTML=dHtml;
@@ -718,11 +743,12 @@ function render(){
     }
   }
 
+  const en=isEn();
   const ratio=totalDur>0?Math.max(0,Math.min(1,tNow/totalDur)):0;
   progressFill.style.width=(ratio*100).toFixed(2)+'%';
-  hudLeft.textContent=(st.rec?'● 录音中':(st.host?(st.playing?'● 宿主播放中':'● 宿主就绪'):'● 独立试播'))
-    +(st.hasBeat?`  ·  Bar ${st.bar}.${st.beat} (${st.sigNum}/${st.sigDen})`:'')+`  ·  ${(st.bpm||120).toFixed(1)} BPM`;
-  hudRight.textContent=(st.offsetMs?`偏移 ${st.offsetMs>0?'+':''}${st.offsetMs}ms  ·  `:'')+fmt(tNow)+(totalDur>0?' / '+fmt(totalDur):'');
+  const statusStr=st.rec?(en?'● REC':'● 录音中'):(st.host?(st.playing?(en?'● DAW Playing':'● 宿主播放中'):(en?'● DAW Ready':'● 宿主就绪')):(en?'● Standalone':'● 独立试播'));
+  hudLeft.textContent=statusStr+(st.hasBeat?`  ·  Bar ${st.bar}.${st.beat} (${st.sigNum}/${st.sigDen})`:'')+`  ·  ${(st.bpm||120).toFixed(1)} BPM`;
+  hudRight.textContent=(st.offsetMs?`${en?'Offset ':'偏移 '}${st.offsetMs>0?'+':''}${st.offsetMs}ms  ·  `:'')+fmt(tNow)+(totalDur>0?' / '+fmt(totalDur):'');
 
   requestAnimationFrame(render);
 }

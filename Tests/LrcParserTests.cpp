@@ -1,4 +1,5 @@
 #include "Model/LrcParser.h"
+#include "Model/Localization.h"
 #include "Network/QrCodeGenerator.h"
 
 #include <cmath>
@@ -291,6 +292,17 @@ void testQrCodeGeneratorIsoStructure()
     EXPECT(qr5.size == 37);
 }
 
+void testLocalizationResolution()
+{
+    EXPECT(!studiolyric::resolveIsEnglish(studiolyric::AppLanguage::Chinese));
+    EXPECT(studiolyric::resolveIsEnglish(studiolyric::AppLanguage::English));
+    EXPECT(studiolyric::tr(false, "演唱", "Sing") == juce::String::fromUTF8("演唱"));
+    EXPECT(studiolyric::tr(true, "演唱", "Sing") == juce::String("Sing"));
+    EXPECT(studiolyric::singerGroupLabel(SingerGroup::Lead, false) == juce::String::fromUTF8("主唱"));
+    EXPECT(studiolyric::singerGroupLabel(SingerGroup::Lead, true) == juce::String("Lead"));
+    EXPECT(studiolyric::singerGroupLabel(SingerGroup::Chorus, true) == juce::String("Chorus"));
+}
+
 } // namespace
 
 int main()
@@ -302,10 +314,11 @@ int main()
     testPlainTextAutoFormatAndUntimedRoundTrip();
     testSrtImportExportAndEndTimeSweep();
     testQrCodeGeneratorIsoStructure();
+    testLocalizationResolution();
 
     if (gFailures == 0)
     {
-        std::cout << "[PASS] All StudioLyric V2.2 LrcParser & QR tests passed." << std::endl;
+        std::cout << "[PASS] All StudioLyric V2.3 LrcParser, QR & i18n tests passed." << std::endl;
         return 0;
     }
 

@@ -33,11 +33,14 @@ StudioLyricAudioProcessorEditor::StudioLyricAudioProcessorEditor(StudioLyricAudi
                   suppressStandaloneSeek = true;
                   standaloneSeekSlider.setValue(standaloneTimeSec, juce::dontSendNotification);
                   suppressStandaloneSeek = false;
-                  showToast(juce::String::fromUTF8("试播已跳转至 ") + studiolyric::LrcParser::formatTimestamp(jumpTimeSec, false));
+                  showToast(studiolyric::tr(cachedAppearance.isEnglish(), "试播已跳转至 ", "Jumped to ")
+                            + studiolyric::LrcParser::formatTimestamp(jumpTimeSec, false));
               }
               else
               {
-                  showToast(juce::String::fromUTF8("宿主同步模式下请在 DAW 时间轴定位至 ")
+                  showToast(studiolyric::tr(cachedAppearance.isEnglish(),
+                                            "宿主同步模式下请在 DAW 时间轴定位至 ",
+                                            "In DAW sync mode, move the DAW playhead to ")
                             + studiolyric::LrcParser::formatTimestamp(jumpTimeSec, false));
               }
           },
@@ -59,7 +62,9 @@ StudioLyricAudioProcessorEditor::StudioLyricAudioProcessorEditor(StudioLyricAudi
           },
           [this] {
               setViewMode(ViewMode::Karaoke);
-              showToast(juce::String::fromUTF8("敲点已完成，已切回演唱模式（自动同步副屏与无线投屏）"));
+              showToast(studiolyric::tr(cachedAppearance.isEnglish(),
+                                        "敲点已完成，已切回演唱模式（自动同步副屏与无线投屏）",
+                                        "Tap-to-Sync complete · Switched back to Sing view"));
           },
           [this] { openPasteOverlay(); },
           [this] { return smoothedBaseTimeSec; }),
@@ -84,15 +89,20 @@ StudioLyricAudioProcessorEditor::StudioLyricAudioProcessorEditor(StudioLyricAudi
               if (goToTapSync)
               {
                   setViewMode(ViewMode::TapSync);
-                  showToast(juce::String::fromUTF8("已自动排版整理！宿主播放后按「空格」逐句敲点即可出卡拉OK"));
+                  showToast(studiolyric::tr(cachedAppearance.isEnglish(),
+                                            "已自动排版整理！宿主播放后按「空格」逐句敲点即可出卡拉OK",
+                                            "Auto-formatted! Press Play in DAW and tap Space to sync each line"));
               }
               else
               {
                   setViewMode(ViewMode::Karaoke);
                   if (!cachedDoc.hasAnyTimedLine())
-                      showToast(juce::String::fromUTF8("已整理导入！当前可用 ↑/↓ 键手动翻页提词，或点「敲点」打轴"));
+                      showToast(studiolyric::tr(cachedAppearance.isEnglish(),
+                                                "已整理导入！当前可用 ↑/↓ 键手动翻页提词，或点「敲点」打轴",
+                                                "Imported! Use ↑/↓ arrows to step lines manually, or click Tap to sync"));
                   else
-                      showToast(juce::String::fromUTF8("已自动导入带时间轴歌词（") + cachedDoc.detectedFormat + ")");
+                      showToast(studiolyric::tr(cachedAppearance.isEnglish(), "已自动导入带时间轴歌词（", "Imported timed lyrics (")
+                                + cachedDoc.detectedFormat + ")");
               }
           },
           [this] {
@@ -189,7 +199,10 @@ StudioLyricAudioProcessorEditor::StudioLyricAudioProcessorEditor(StudioLyricAudi
     // Standalone 独立试播控制条
     standalonePlayBtn.onClick = [this] {
         standalonePlaying = !standalonePlaying;
-        standalonePlayBtn.setButtonText(standalonePlaying ? juce::String::fromUTF8("暂停") : juce::String::fromUTF8("试播"));
+        const bool en = cachedAppearance.isEnglish();
+        standalonePlayBtn.setButtonText(standalonePlaying
+                                            ? studiolyric::tr(en, "暂停", "Pause")
+                                            : studiolyric::tr(en, "试播", "Play"));
     };
     standaloneResetBtn.onClick = [this] {
         standaloneTimeSec = 0.0;
@@ -255,7 +268,65 @@ void StudioLyricAudioProcessorEditor::applyAppearanceUpdate(const studiolyric::A
     if (boothWindow != nullptr)
         boothWindow->setAppearance(updated);
 
+    applyLocalizedText();
     resized();
+}
+
+void StudioLyricAudioProcessorEditor::applyLocalizedText()
+{
+    const bool en = cachedAppearance.isEnglish();
+    tapSyncView.setEnglish(en);
+    lyricEditorView.setEnglish(en);
+    pasteOverlay.setEnglish(en);
+
+    sidebarToggleBtn.setButtonText(studiolyric::tr(en, "侧栏", "Side"));
+    sidebarToggleBtn.setTooltip(studiolyric::tr(en, "展开/收起左侧段落与模式导航栏", "Toggle left sections & mode sidebar"));
+
+    singModeBtn.setButtonText(studiolyric::tr(en, "演唱", "Sing"));
+    tapModeBtn.setButtonText(studiolyric::tr(en, "敲点", "Tap"));
+    tapModeBtn.setTooltip(studiolyric::tr(en, "原创歌曲极速敲点打轴：宿主播放时按空格逐句生成卡拉OK",
+                                              "Tap-to-Sync workbench: press Space on beat to time original songs"));
+    editModeBtn.setButtonText(studiolyric::tr(en, "编辑", "Edit"));
+
+    pasteBtn.setButtonText(studiolyric::tr(en, "粘贴", "Paste"));
+    pasteBtn.setTooltip(studiolyric::tr(en, "直接粘贴微信/文档纯文本歌词，自动清洗排版（Cmd+V）",
+                                            "Smart-paste plain text lyrics and auto-format (Cmd+V)"));
+    importBtn.setButtonText(studiolyric::tr(en, "导入", "Open"));
+    importBtn.setTooltip(studiolyric::tr(en, "导入 .lrc / .yrc / .srt 歌词文件", "Import .lrc / .yrc / .srt / .txt lyrics"));
+    exportBtn.setButtonText(studiolyric::tr(en, "导出", "Save"));
+    exportBtn.setTooltip(studiolyric::tr(en, "导出保存为 .lrc 或 .srt 文件", "Export lyrics to .lrc or .srt"));
+
+    offsetLabel.setText(studiolyric::tr(en, "提前:", "Lead:"), juce::dontSendNotification);
+    offsetSlider.setTooltip(studiolyric::tr(en, "正值让歌词提前出现（留出吸气气口），负值延后",
+                                                "Positive values show lyrics earlier (breath lead), negative values delay"));
+    offsetResetBtn.setTooltip(studiolyric::tr(en, "提前量归零", "Reset lead offset to 0 ms"));
+
+    boothWindowBtn.setButtonText(studiolyric::tr(en, "副屏", "Booth"));
+    boothWindowBtn.setTooltip(studiolyric::tr(en, "弹出独立录音间纯歌词副屏（可拖至第二显示器全屏）",
+                                                  "Pop out a clean secondary monitor window for the vocal booth"));
+    remoteCastBtn.setTooltip(studiolyric::tr(en, "开启局域网扫码无线投屏（iPad / 手机浏览器免装 App 60fps 同步看词）",
+                                                 "Wireless QR code LAN casting to vocalist iPad / phone browser"));
+    mirrorQuickBtn.setButtonText(studiolyric::tr(en, "镜像", "Flip"));
+    mirrorQuickBtn.setTooltip(studiolyric::tr(en, "水平镜像翻转（适配物理分光玻璃提词器）",
+                                                  "Horizontal mirror flip for beam-splitter glass teleprompters (M)"));
+    appearanceToggleBtn.setButtonText(studiolyric::tr(en, "外观", "Style"));
+    appearanceToggleBtn.setTooltip(studiolyric::tr(en, "展开/折叠主题配色、背景图与字号设置",
+                                                       "Toggle theme, background, font size & language settings"));
+    cleanModeBtn.setButtonText(studiolyric::tr(en, "纯净", "Clean"));
+    cleanModeBtn.setTooltip(studiolyric::tr(en, "隐藏全部工具栏进入纯净提词模式（快捷键 H）",
+                                                "Hide all toolbars for distraction-free Clean Mode (H)"));
+    exitCleanModeBtn.setButtonText(studiolyric::tr(en, "退出纯净 (H)", "Exit Clean (H)"));
+
+    standalonePlayBtn.setButtonText(standalonePlaying
+                                        ? studiolyric::tr(en, "暂停", "Pause")
+                                        : studiolyric::tr(en, "试播", "Play"));
+    standaloneResetBtn.setButtonText(studiolyric::tr(en, "归零", "Zero"));
+    standaloneRecSimBtn.setButtonText(studiolyric::tr(en, "模拟REC", "Sim REC"));
+    standaloneRecSimBtn.setTooltip(studiolyric::tr(en, "在独立试播下预览宿主 REC 录音红灯效果",
+                                                       "Preview DAW REC ON AIR tally light in Standalone mode"));
+    standaloneInfoLabel.setText(studiolyric::tr(en, "Standalone 试播", "Standalone"), juce::dontSendNotification);
+
+    updateRemoteCastButtonVisual();
 }
 
 void StudioLyricAudioProcessorEditor::syncFromProcessorIfNeeded(bool force)
@@ -283,6 +354,7 @@ void StudioLyricAudioProcessorEditor::syncFromProcessorIfNeeded(bool force)
 
     mirrorQuickBtn.setToggleState(cachedAppearance.mirrorHorizontal, juce::dontSendNotification);
     sidebarToggleBtn.setToggleState(cachedAppearance.showSidebar, juce::dontSendNotification);
+    applyLocalizedText();
     updateStandaloneSeekRange();
 
     setCleanMode(cachedAppearance.cleanMode);
@@ -409,7 +481,9 @@ void StudioLyricAudioProcessorEditor::toggleBoothWindow()
     boothWindow->setDocument(cachedDoc);
     boothWindow->setAppearance(cachedAppearance);
     boothWindowBtn.setToggleState(true, juce::dontSendNotification);
-    showToast(juce::String::fromUTF8("已弹出录音间纯歌词副屏（可拖到第二显示器双击全屏）"));
+    showToast(studiolyric::tr(cachedAppearance.isEnglish(),
+                              "已弹出录音间纯歌词副屏（可拖到第二显示器双击全屏）",
+                              "Vocal Booth window opened (drag to 2nd monitor & double-click for fullscreen)"));
 }
 
 void StudioLyricAudioProcessorEditor::openPasteOverlay()
@@ -440,6 +514,7 @@ void StudioLyricAudioProcessorEditor::openRemoteCastPopup()
 {
     auto popup = std::make_unique<studiolyric::RemoteCastPopup>(
         audioProcessor.getRemoteSyncServer(),
+        cachedAppearance.isEnglish(),
         [safeThis = juce::Component::SafePointer<StudioLyricAudioProcessorEditor>(this)] {
             if (safeThis != nullptr)
                 safeThis->updateRemoteCastButtonVisual();
@@ -450,7 +525,7 @@ void StudioLyricAudioProcessorEditor::openRemoteCastPopup()
 
 void StudioLyricAudioProcessorEditor::openAboutSupportPopup(juce::Rectangle<int> anchorScreenBounds)
 {
-    auto popup = std::make_unique<studiolyric::AboutSupportPopup>();
+    auto popup = std::make_unique<studiolyric::AboutSupportPopup>(cachedAppearance.isEnglish());
     juce::CallOutBox::launchAsynchronously(std::move(popup), anchorScreenBounds, nullptr);
 }
 
@@ -458,25 +533,29 @@ void StudioLyricAudioProcessorEditor::updateRemoteCastButtonVisual()
 {
     auto& server = audioProcessor.getRemoteSyncServer();
     const bool isOn = server.isRunning();
+    const bool en = cachedAppearance.isEnglish();
     remoteCastBtn.setToggleState(isOn, juce::dontSendNotification);
 
+    const auto base = studiolyric::tr(en, "投屏", "Cast");
     if (isOn)
     {
         const int clients = server.getConnectedClientCount();
         remoteCastBtn.setButtonText(clients > 0
-                                        ? (juce::String::fromUTF8("投屏(") + juce::String(clients) + ")")
-                                        : juce::String::fromUTF8("投屏●"));
+                                        ? (base + "(" + juce::String(clients) + ")")
+                                        : (base + juce::String::fromUTF8("●")));
     }
     else
     {
-        remoteCastBtn.setButtonText(juce::String::fromUTF8("投屏"));
+        remoteCastBtn.setButtonText(base);
     }
 }
 
 void StudioLyricAudioProcessorEditor::openImportDialog()
 {
+    const bool en = cachedAppearance.isEnglish();
     activeFileChooser = std::make_unique<juce::FileChooser>(
-        juce::String::fromUTF8("选择歌词文件（支持 LRC / 逐字 LRC / YRC / SRT）"),
+        studiolyric::tr(en, "选择歌词文件（支持 LRC / 逐字 LRC / YRC / SRT）",
+                            "Open Lyrics File (.lrc / .yrc / .srt / .txt)"),
         juce::File::getSpecialLocation(juce::File::userDesktopDirectory),
         "*.lrc;*.yrc;*.srt;*.txt");
 
@@ -490,7 +569,8 @@ void StudioLyricAudioProcessorEditor::openImportDialog()
         if (audioProcessor.loadLrcFromFile(file, err))
         {
             syncFromProcessorIfNeeded(true);
-            showToast(juce::String::fromUTF8("已导入：") + file.getFileName() + "  (" + cachedDoc.detectedFormat + ")");
+            showToast(studiolyric::tr(cachedAppearance.isEnglish(), "已导入：", "Loaded: ")
+                      + file.getFileName() + "  (" + cachedDoc.detectedFormat + ")");
         }
         else
         {
@@ -508,7 +588,7 @@ void StudioLyricAudioProcessorEditor::openExportDialog()
     const auto defaultFile = juce::File::getSpecialLocation(juce::File::userDesktopDirectory).getChildFile(defaultName);
 
     activeFileChooser = std::make_unique<juce::FileChooser>(
-        juce::String::fromUTF8("导出保存为 .lrc 或 .srt 文件"),
+        studiolyric::tr(cachedAppearance.isEnglish(), "导出保存为 .lrc 或 .srt 文件", "Export Lyrics (.lrc or .srt)"),
         defaultFile,
         "*.lrc;*.srt");
 
@@ -526,7 +606,7 @@ void StudioLyricAudioProcessorEditor::openExportDialog()
 
         juce::String err;
         if (audioProcessor.saveLrcToFile(file, err))
-            showToast(juce::String::fromUTF8("已导出保存至：") + file.getFileName());
+            showToast(studiolyric::tr(cachedAppearance.isEnglish(), "已导出保存至：", "Saved to: ") + file.getFileName());
         else
             showToast(err, true);
     });
@@ -593,7 +673,7 @@ void StudioLyricAudioProcessorEditor::timerCallback()
             {
                 standaloneTimeSec = maxRange;
                 standalonePlaying = false;
-                standalonePlayBtn.setButtonText(juce::String::fromUTF8("试播"));
+                standalonePlayBtn.setButtonText(studiolyric::tr(cachedAppearance.isEnglish(), "试播", "Play"));
             }
             suppressStandaloneSeek = true;
             standaloneSeekSlider.setValue(standaloneTimeSec, juce::dontSendNotification);
@@ -620,6 +700,7 @@ void StudioLyricAudioProcessorEditor::timerCallback()
     ctx.timeSigDen = transport.timeSigDenominator;
     ctx.offsetMs = offsetMs;
     ctx.manualSingableIndex = (!cachedDoc.hasAnyTimedLine() && !cachedDoc.lines.empty()) ? manualSingableIndex : -1;
+    ctx.isEnglish = cachedAppearance.isEnglish();
 
     karaokeView.updatePlayback(ctx);
     sidebarPanel.setActiveTime(effectiveTimeSec);
@@ -692,7 +773,10 @@ void StudioLyricAudioProcessorEditor::paintOverChildren(juce::Graphics& g)
         g.drawRoundedRectangle(box, 16.0f, 3.0f);
 
         g.setFont(studiolyric::makeStudioFont(25.0f, true));
-        g.drawText(juce::String::fromUTF8("松开鼠标导入 .lrc / .yrc / .srt 歌词文件"), box, juce::Justification::centred, false);
+        g.drawText(studiolyric::tr(cachedAppearance.isEnglish(),
+                                   "松开鼠标导入 .lrc / .yrc / .srt 歌词文件",
+                                   "Drop to Import .lrc / .yrc / .srt / .txt Lyrics"),
+                   box, juce::Justification::centred, false);
     }
 
     if (toastMessage.isNotEmpty())
@@ -881,7 +965,10 @@ bool StudioLyricAudioProcessorEditor::keyPressed(const juce::KeyPress& key)
     if (key == juce::KeyPress::spaceKey && !hasHostSync && currentMode == ViewMode::Karaoke)
     {
         standalonePlaying = !standalonePlaying;
-        standalonePlayBtn.setButtonText(standalonePlaying ? juce::String::fromUTF8("暂停") : juce::String::fromUTF8("试播"));
+        const bool en = cachedAppearance.isEnglish();
+        standalonePlayBtn.setButtonText(standalonePlaying
+                                            ? studiolyric::tr(en, "暂停", "Pause")
+                                            : studiolyric::tr(en, "试播", "Play"));
         return true;
     }
 
@@ -930,7 +1017,8 @@ void StudioLyricAudioProcessorEditor::filesDropped(const juce::StringArray& file
             if (audioProcessor.loadLrcFromFile(file, err))
             {
                 syncFromProcessorIfNeeded(true);
-                showToast(juce::String::fromUTF8("已导入：") + file.getFileName() + "  (" + cachedDoc.detectedFormat + ")");
+                showToast(studiolyric::tr(cachedAppearance.isEnglish(), "已导入：", "Loaded: ")
+                          + file.getFileName() + "  (" + cachedDoc.detectedFormat + ")");
             }
             else
             {

@@ -17,6 +17,7 @@ public:
     ~LyricEditorView() override = default;
 
     void setDocument(const LrcDocument& doc);
+    void setEnglish(bool en);
     void setActivePlayRow(int rawRowIndex);
 
     void paint(juce::Graphics& g) override;
@@ -58,10 +59,12 @@ private:
     void deleteRow(int rowNumber);
     void addNewRow(bool atCurrentPlayTime);
     void sortDocumentByTime();
+    void applyLocalizedText();
     void commitChanges();
 
     LrcDocument document;
     int activePlayRow = -1;
+    bool isEnglish = false;
 
     std::function<void(LrcDocument)> onDocumentEdited;
     std::function<void()> onExportRequested;

@@ -45,6 +45,7 @@ private:
     void timerCallback() override;
     void syncFromProcessorIfNeeded(bool force = false);
     void applyAppearanceUpdate(const studiolyric::AppearanceSettings& updated);
+    void applyLocalizedText();
     void setViewMode(ViewMode mode);
     void setCleanMode(bool enable);
     void toggleSidebar();

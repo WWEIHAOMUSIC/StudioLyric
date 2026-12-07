@@ -8,13 +8,15 @@
 
 Built for **Studio One**, **Cubase**, and any VST3 host — by **Weihao-music (青岛伟豪音乐)**
 
-[简体中文](README_CN.md) · **English** · [Download Latest Release](https://github.com/WWEIHAOMUSIC/StudioLyric/releases) · [Support on Ko-fi ☕](https://ko-fi.com/weihaomusic)
+[![中文文档 README_CN](https://img.shields.io/badge/%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-%E6%9F%A5%E7%9C%8B%E4%B8%AD%E6%96%87%E8%AF%B4%E6%98%8E-E11D48?style=for-the-badge)](README_CN.md)
+[![Download v2.3.0](https://img.shields.io/badge/Download-v2.3.0%20macOS%20arm64-0284C7?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/WWEIHAOMUSIC/StudioLyric/releases)
+[![Ko-fi](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Ko--fi-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/weihaomusic)
+[![Afdian](https://img.shields.io/badge/%E7%88%B1%E5%8F%91%E7%94%B5-Afdian%20(CN)-7C3AED?style=for-the-badge)](https://ifdian.net/a/weihaomusic)
 
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](LICENSE)
-[![Platform](https://img.shields.io/badge/macOS-Apple%20Silicon%20(arm64)-000000?logo=apple)](https://github.com/WWEIHAOMUSIC/StudioLyric/releases)
 [![Format](https://img.shields.io/badge/Format-VST3%20%2B%20Standalone-38BDF8.svg)](https://github.com/WWEIHAOMUSIC/StudioLyric/releases)
+[![UI Language](https://img.shields.io/badge/UI-English%20%2F%20%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-10B981.svg)](#key-features)
 [![Framework](https://img.shields.io/badge/Built%20with-JUCE%208%20%2B%20C%2B%2B20-F59E0B.svg)](https://juce.com)
-[![Ko-fi](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Ko--fi-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/weihaomusic)
 
 </div>
 
@@ -43,6 +45,7 @@ Recording vocalists with printed sheets or static PDFs slows down every take: pa
 - **Active-Line Spotlight & Smart Intro/Interlude Countdown**: The active vocal line scales up (`1.20x`) with a subtle spotlight backdrop and crisp color separation from preview lines. Beat-locked countdown lamps appear **only before the intro entry and after true silent interludes (`>= 4s`)**, never mid-phrase.
 - **Detached Booth Window & Glass Teleprompter Mirror**: Pop out a clean secondary window to your vocal booth monitor (double-click for fullscreen), toggle **horizontal mirror flip (`M`)** for beam-splitter glass teleprompters, and display pulsing **REC ON AIR** red borders when recording.
 - **Full Format & Encoding Support**: Drag-and-drop `.lrc`, Enhanced word-by-word `.lrc`, `.yrc`, `.srt` (with exact phrase end times), and `.txt` — with automatic UTF-8 / GB18030 / GBK / Big5 encoding detection. Export back to `.lrc` or `.srt`, with full DAW project state recall.
+- **Native Bilingual UI (English & 简体中文)**: Automatically follows your macOS system language on first launch, with a one-click **`EN / 中文`** toggle in the sidebar and style drawer — synced seamlessly across the main plugin, detached booth window, and wireless iPad browser client.
 
 ---
 
@@ -60,7 +63,7 @@ flowchart LR
 
 ## Quick Installation (macOS Apple Silicon)
 
-1. Download **`StudioLyric-v2.2.1-macOS-arm64.zip`** from the [GitHub Releases](https://github.com/WWEIHAOMUSIC/StudioLyric/releases) page and unzip it.
+1. Download **`StudioLyric-v2.3.0-macOS-arm64.zip`** from the [GitHub Releases](https://github.com/WWEIHAOMUSIC/StudioLyric/releases) page and unzip it.
 2. Double-click **`一键安装VST3.command`** (or manually copy `StudioLyric.vst3` into `~/Library/Audio/Plug-Ins/VST3/`).
 3. Rescan plugins in **Studio One** or **Cubase**, insert **`StudioLyric`** on any track or bus, and drag in `sample_demo.lrc` or press `Cmd+V` to paste lyrics.
 4. You can also launch **`StudioLyric.app`** standalone to prepare, edit, or tap-sync lyrics before the session starts.
@@ -101,7 +104,8 @@ JUCE 8 (`8.0.17-security`) is fetched automatically via CMake `FetchContent`.
 
 <div align="center">
 
-[![Buy Me a Coffee on Ko-fi](https://img.shields.io/badge/Support%20StudioLyric-Buy%20Me%20a%20Coffee%20on%20Ko--fi-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/weihaomusic)
+[![Buy Me a Coffee on Ko-fi](https://img.shields.io/badge/International-Buy%20Me%20a%20Coffee%20(Ko--fi)-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/weihaomusic)
+[![Support on Afdian](https://img.shields.io/badge/China%20Mainland-%E7%88%B1%E5%8F%91%E7%94%B5%20Afdian-7C3AED?style=for-the-badge)](https://ifdian.net/a/weihaomusic)
 
 </div>
 
@@ -127,8 +131,9 @@ Looking for **custom studio branding, multi-booth deployment, or commercial dual
 - [x] **v2.1**: Active-line visual spotlight & zoom, SubRip `.srt` import/export, zero-dependency LAN QR wireless iPad casting
 - [x] **v2.2**: Strict intro/interlude countdown engine, Whole-Line highlight mode, Smart Paste auto-formatter, Tap-to-Sync workbench, manual stepping
 - [x] **v2.2.1**: Open-source release (AGPLv3), embedded About & Support panel, Ko-fi & WeChat community integration
-- [ ] **v2.3**: Windows 10/11 VST3 + Standalone (`x64`) & GitHub Actions automated cross-platform builds
-- [ ] **v2.4**: Signed & notarized macOS `.dmg` + Windows installer, vocal-track onset assist
+- [x] **v2.3.0**: Full bilingual UI (English / 简体中文 auto-detect + one-click switch across desktop, booth & iPad) and Afdian support
+- [ ] **v2.4**: Windows 10/11 VST3 + Standalone (`x64`) & GitHub Actions automated cross-platform builds
+- [ ] **v2.5**: Signed & notarized macOS `.dmg` + Windows installer, vocal-track onset assist
 
 ---
 

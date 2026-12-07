@@ -1,17 +1,19 @@
 #include "RemoteCastPopup.h"
+#include "Model/Localization.h"
 #include "UI/LookAndFeel.h"
 
 namespace studiolyric
 {
 
-RemoteCastPopup::RemoteCastPopup(RemoteSyncServer& serverRef, std::function<void()> onStateChanged)
+RemoteCastPopup::RemoteCastPopup(RemoteSyncServer& serverRef, bool en, std::function<void()> onStateChanged)
     : server(serverRef),
+      isEnglish(en),
       onServerStateChanged(std::move(onStateChanged)),
-      toggleServerBtn(juce::String::fromUTF8("开启局域网无线投屏")),
-      copyUrlBtn(juce::String::fromUTF8("复制地址")),
-      openBrowserBtn(juce::String::fromUTF8("本机预览"))
+      toggleServerBtn(tr(en, "开启局域网无线投屏", "Start Wireless Cast")),
+      copyUrlBtn(tr(en, "复制地址", "Copy URL")),
+      openBrowserBtn(tr(en, "本机预览", "Open Local"))
 {
-    setSize(320, 410);
+    setSize(324, 412);
 
     statusLabel.setFont(makeStudioFont(13.5f, true));
     statusLabel.setJustificationType(juce::Justification::centred);
@@ -23,7 +25,9 @@ RemoteCastPopup::RemoteCastPopup(RemoteSyncServer& serverRef, std::function<void
     addAndMakeVisible(urlLabel);
 
     tipLabel.setText(
-        juce::String::fromUTF8("手机 / iPad 与电脑连同一 Wi-Fi，扫码免装 App 即看 60fps 同步提词（关闭 DAW 插件窗口也不断连）"),
+        tr(en,
+           "手机 / iPad 与电脑连同一 Wi-Fi，扫码免装 App 即看 60fps 同步提词（关闭 DAW 插件窗口也不断连）",
+           "Scan on any iPad / phone on the same Wi-Fi for a 60fps browser teleprompter (stays live even when plugin UI closes)"),
         juce::dontSendNotification);
     tipLabel.setFont(makeStudioFont(11.5f, false));
     tipLabel.setJustificationType(juce::Justification::centred);
@@ -46,7 +50,7 @@ RemoteCastPopup::RemoteCastPopup(RemoteSyncServer& serverRef, std::function<void
         if (currentUrl.isNotEmpty())
         {
             juce::SystemClipboard::copyTextToClipboard(currentUrl);
-            copyUrlBtn.setButtonText(juce::String::fromUTF8("已复制!"));
+            copyUrlBtn.setButtonText(tr(isEnglish, "已复制!", "Copied!"));
         }
     };
     addAndMakeVisible(copyUrlBtn);
@@ -95,17 +99,24 @@ void RemoteCastPopup::refreshState()
             qrMatrix = QrCodeGenerator::encodeText(currentUrl.toStdString());
         }
 
-        juce::String st = juce::String::fromUTF8("● 无线投屏运行中");
+        juce::String st = tr(isEnglish, "● 无线投屏运行中", "● Wireless Cast Live");
         if (connectedClients > 0)
-            st << juce::String::fromUTF8("  ·  已连 ") << connectedClients << juce::String::fromUTF8(" 台设备");
+        {
+            if (isEnglish)
+                st << "  ·  " << connectedClients << (connectedClients == 1 ? " device" : " devices");
+            else
+                st << juce::String::fromUTF8("  ·  已连 ") << connectedClients << juce::String::fromUTF8(" 台设备");
+        }
         else
-            st << juce::String::fromUTF8("  ·  等待扫码");
+        {
+            st << tr(isEnglish, "  ·  等待扫码", "  ·  Ready to scan");
+        }
 
         statusLabel.setText(st, juce::dontSendNotification);
         statusLabel.setColour(juce::Label::textColourId, juce::Colour(0xFF34D399));
         urlLabel.setText(currentUrl, juce::dontSendNotification);
 
-        toggleServerBtn.setButtonText(juce::String::fromUTF8("停止投屏服务"));
+        toggleServerBtn.setButtonText(tr(isEnglish, "停止投屏服务", "Stop Wireless Cast"));
         toggleServerBtn.setColour(juce::TextButton::buttonColourId, juce::Colour(0xFF5B1E28));
         copyUrlBtn.setEnabled(true);
         openBrowserBtn.setEnabled(true);
@@ -114,11 +125,11 @@ void RemoteCastPopup::refreshState()
     {
         currentUrl.clear();
         qrMatrix = {};
-        statusLabel.setText(juce::String::fromUTF8("○ 局域网投屏已停止"), juce::dontSendNotification);
+        statusLabel.setText(tr(isEnglish, "○ 局域网投屏已停止", "○ Wireless Cast Stopped"), juce::dontSendNotification);
         statusLabel.setColour(juce::Label::textColourId, juce::Colour(0xFF94A3B8));
-        urlLabel.setText(juce::String::fromUTF8("点击下方按钮启动本地投屏"), juce::dontSendNotification);
+        urlLabel.setText(tr(isEnglish, "点击下方按钮启动本地投屏", "Click below to start local LAN casting"), juce::dontSendNotification);
 
-        toggleServerBtn.setButtonText(juce::String::fromUTF8("开启局域网无线投屏"));
+        toggleServerBtn.setButtonText(tr(isEnglish, "开启局域网无线投屏", "Start Wireless Cast"));
         toggleServerBtn.setColour(juce::TextButton::buttonColourId, juce::Colour(0xFF0284C7));
         copyUrlBtn.setEnabled(false);
         openBrowserBtn.setEnabled(false);

@@ -80,6 +80,7 @@ AppearancePanel::AppearancePanel(std::function<void(const AppearanceSettings&)> 
     : onSettingsChanged(std::move(onChange)),
       beatCountdownToggle(juce::String::fromUTF8("拍点倒数")),
       mirrorToggle(juce::String::fromUTF8("水平镜像")),
+      langCycleBtn("中 / EN"),
       bgSolidBtn(juce::String::fromUTF8("纯色")),
       bgGradBtn(juce::String::fromUTF8("渐变")),
       bgImageBtn(juce::String::fromUTF8("图片")),
@@ -140,6 +141,15 @@ AppearancePanel::AppearancePanel(std::function<void(const AppearanceSettings&)> 
     };
     addAndMakeVisible(beatCountdownToggle);
     addAndMakeVisible(mirrorToggle);
+
+    langCycleBtn.setColour(juce::TextButton::buttonColourId, juce::Colour(0xFF1E293B));
+    langCycleBtn.setColour(juce::TextButton::textColourOffId, juce::Colour(0xFF7DD3FC));
+    langCycleBtn.onClick = [this] {
+        settings.language = settings.isEnglish() ? AppLanguage::Chinese : AppLanguage::English;
+        applyLocalizedText();
+        notifyChanged();
+    };
+    addAndMakeVisible(langCycleBtn);
 
     bgModeLabel.setText(juce::String::fromUTF8("背景"), juce::dontSendNotification);
     bgModeLabel.setFont(makeStudioFont(12.0f, false));
@@ -258,8 +268,39 @@ void AppearancePanel::setSettings(const AppearanceSettings& newSettings)
     bgSecondaryColourButton.setSwatchColour(settings.backgroundSecondaryColour);
     highlightColourButton.setSwatchColour(settings.highlightColour);
     unsungColourButton.setSwatchColour(settings.unsungColour);
+    applyLocalizedText();
     updateBackgroundControlStates();
     suppressCallbacks = false;
+}
+
+void AppearancePanel::applyLocalizedText()
+{
+    const bool en = settings.isEnglish();
+    fontSizeLabel.setText(tr(en, "字号", "Size"), juce::dontSendNotification);
+    lineSpacingLabel.setText(tr(en, "行距", "Gap"), juce::dontSendNotification);
+    beatCountdownToggle.setButtonText(tr(en, "拍点倒数", "Beat Cue"));
+    mirrorToggle.setButtonText(tr(en, "水平镜像", "Mirror"));
+    langCycleBtn.setButtonText(en ? juce::String::fromUTF8("中文") : juce::String("EN"));
+    langCycleBtn.setTooltip(tr(en, "切换软件界面语言（中文 / English）", "Switch UI Language (English / 简体中文)"));
+
+    bgModeLabel.setText(tr(en, "背景", "BG"), juce::dontSendNotification);
+    bgSolidBtn.setButtonText(tr(en, "纯色", "Solid"));
+    bgGradBtn.setButtonText(tr(en, "渐变", "Grad"));
+    bgImageBtn.setButtonText(tr(en, "图片", "Image"));
+    pickImageBtn.setButtonText(tr(en, "选择背景图...", "Pick Image..."));
+    imageDimSlider.setTooltip(tr(en, "背景图压暗遮罩强度", "Background image dim overlay strength"));
+
+    bgColourButton.setButtonText(tr(en, "主底色", "Base"));
+    bgSecondaryColourButton.setButtonText(tr(en, "渐变色", "Glow"));
+    highlightColourButton.setButtonText(tr(en, "高亮字", "Active"));
+    unsungColourButton.setButtonText(tr(en, "未唱字", "Idle"));
+
+    presetLabel.setText(tr(en, "预设主题:", "Presets:"), juce::dontSendNotification);
+    presetCyanBtn.setButtonText(tr(en, "星云青蓝", "Nebula"));
+    presetGoldBtn.setButtonText(tr(en, "暗夜金光", "Gold"));
+    presetEmeraldBtn.setButtonText(tr(en, "舞台翡翠", "Emerald"));
+    presetCrimsonBtn.setButtonText(tr(en, "演播红黑", "Crimson"));
+    presetDaylightBtn.setButtonText(tr(en, "极简明棚", "Daylight"));
 }
 
 void AppearancePanel::updateBackgroundControlStates()
@@ -284,7 +325,7 @@ void AppearancePanel::openColourPicker(ColourSwatchButton& button, std::function
 void AppearancePanel::openBackgroundImagePicker()
 {
     imageChooser = std::make_unique<juce::FileChooser>(
-        juce::String::fromUTF8("选择自定义背景图片"),
+        tr(settings.isEnglish(), "选择自定义背景图片", "Choose Custom Background Image"),
         juce::File::getSpecialLocation(juce::File::userPicturesDirectory),
         "*.png;*.jpg;*.jpeg;*.webp");
 
@@ -318,12 +359,14 @@ void AppearancePanel::resized()
 {
     auto area = getLocalBounds().reduced(14, 8);
 
-    // 第一行：字号 + 行距 + 拍点倒数 + 水平镜像
+    // 第一行：字号 + 行距 + 拍点倒数 + 水平镜像 + 语言切换
     auto row1 = area.removeFromTop(26);
-    mirrorToggle.setBounds(row1.removeFromRight(84));
+    langCycleBtn.setBounds(row1.removeFromRight(46));
     row1.removeFromRight(8);
-    beatCountdownToggle.setBounds(row1.removeFromRight(84));
-    row1.removeFromRight(12);
+    mirrorToggle.setBounds(row1.removeFromRight(86));
+    row1.removeFromRight(6);
+    beatCountdownToggle.setBounds(row1.removeFromRight(90));
+    row1.removeFromRight(10);
 
     const int halfSliderW = std::max(140, (row1.getWidth() - 14) / 2);
     auto fsArea = row1.removeFromLeft(halfSliderW);

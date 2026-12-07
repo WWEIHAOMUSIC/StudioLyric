@@ -2,6 +2,7 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <algorithm>
+#include "Model/Localization.h"
 
 namespace studiolyric
 {
@@ -46,6 +47,12 @@ struct AppearanceSettings
     bool showSidebar = true;
     bool showBeatCountdown = true;
     bool cleanMode = false;
+    AppLanguage language = AppLanguage::Auto;
+
+    bool isEnglish() const noexcept
+    {
+        return resolveIsEnglish(language);
+    }
 
     void clamp() noexcept
     {
@@ -133,6 +140,7 @@ struct AppearanceSettings
         xml->setAttribute("showSidebar", showSidebar);
         xml->setAttribute("showBeatCountdown", showBeatCountdown);
         xml->setAttribute("cleanMode", cleanMode);
+        xml->setAttribute("language", static_cast<int>(language));
         return xml;
     }
 
@@ -169,6 +177,8 @@ struct AppearanceSettings
         s.showSidebar = xml->getBoolAttribute("showSidebar", true);
         s.showBeatCountdown = xml->getBoolAttribute("showBeatCountdown", true);
         s.cleanMode = xml->getBoolAttribute("cleanMode", false);
+        s.language = static_cast<AppLanguage>(
+            std::clamp(xml->getIntAttribute("language", static_cast<int>(AppLanguage::Auto)), 0, 2));
         s.clamp();
         return s;
     }

@@ -1,8 +1,11 @@
 blank_issues_enabled: false
 contact_links:
-  - name: "☕ Buy Me a Coffee on Ko-fi / 赏一杯咖啡支持持续升级"
+  - name: "⚡ 爱发电支持 (国内微信/支付宝) / Support on Afdian"
+    url: https://ifdian.net/a/weihaomusic
+    about: "国内用户可通过爱发电支持 StudioLyric 持续升级、Windows 版移植与录音棚主题开发"
+  - name: "☕ Buy Me a Coffee on Ko-fi (International)"
     url: https://ko-fi.com/weihaomusic
-    about: "Support ongoing development (Windows port, signed installers, AI auto-sync) / 支持 Windows 版移植与持续更新"
+    about: "Support ongoing development (Windows port, notarized installers, AI auto-sync)"
   - name: "💬 WeChat Official Account / 关注「青岛伟豪唱片」微信公众号交流群"
     url: https://github.com/WWEIHAOMUSIC/StudioLyric/blob/main/README_CN.md#%E5%85%B3%E6%B3%A8%E5%BE%AE%E4%BF%A1%E5%85%AC%E4%BC%97%E5%8F%B7%E5%8A%A0%E5%85%A5%E5%BD%95%E9%9F%B3%E5%B8%88%E4%BA%A4%E6%B5%81%E7%BE%A4
     about: "Scan QR code in README_CN to get updates, curated demo lyrics & studio community / 扫码关注公众号获取升级通知与进群交流"

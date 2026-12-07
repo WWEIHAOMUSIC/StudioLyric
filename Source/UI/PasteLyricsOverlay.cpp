@@ -1,4 +1,5 @@
 #include "PasteLyricsOverlay.h"
+#include "Model/Localization.h"
 #include "UI/LookAndFeel.h"
 
 namespace studiolyric
@@ -85,7 +86,40 @@ PasteLyricsOverlay::PasteLyricsOverlay(std::function<void(LrcDocument, bool)> on
     };
     addAndMakeVisible(cancelBtn);
 
+    applyLocalizedText();
     updateLivePreviewSummary();
+}
+
+void PasteLyricsOverlay::setEnglish(bool en)
+{
+    isEnglish = en;
+    applyLocalizedText();
+    updateLivePreviewSummary();
+}
+
+void PasteLyricsOverlay::applyLocalizedText()
+{
+    titleLabel.setText(tr(isEnglish, "粘贴歌词 · 智能自动排版整理", "Smart Paste · Auto-Format Lyrics"),
+                       juce::dontSendNotification);
+    subtitleLabel.setText(
+        tr(isEnglish,
+           "支持直接粘贴微信/文档纯文本，自动识别主歌/副歌段落、主唱/合唱分组与去空行（也兼容带时间轴 LRC/SRT）",
+           "Paste plain text or LRC/SRT — auto-cleans blank lines, detects Verse/Chorus, singer roles & vocal cues"),
+        juce::dontSendNotification);
+
+    readClipboardBtn.setButtonText(tr(isEnglish, "读取剪贴板", "Clipboard"));
+    clearBtn.setButtonText(tr(isEnglish, "清空", "Clear"));
+    splitLongLinesToggle.setButtonText(tr(isEnglish, "智能长句断行（适合大屏阅读）", "Auto-split long phrases"));
+    extractNotesToggle.setButtonText(tr(isEnglish, "提取括号唱法批注（如：气声/渐强）", "Extract parenthetical cues"));
+    importAndTapBtn.setButtonText(tr(isEnglish, "整理导入 → 去敲点打轴", "Import → Tap-to-Sync"));
+    importDirectBtn.setButtonText(tr(isEnglish, "整理导入 → 直接提词", "Import → Sing Now"));
+    cancelBtn.setButtonText(tr(isEnglish, "取消", "Cancel"));
+
+    inputEditor.setTextToShowWhenEmpty(
+        tr(isEnglish,
+           "在此按 Cmd+V 粘贴歌词文本...\n\n示例：\n主歌\n主唱：今天风有点凉（气声）\n推开录音棚的门准备开唱\n\n副歌\n合唱：把最真实的旋律留在这里",
+           "Press Cmd+V to paste lyrics here...\n\nExample:\nVerse 1\nLead: Walking through the quiet midnight rain (whisper)\nReady for the vocal booth take\n\nChorus\nChorus: Hold onto the melody tonight"),
+        juce::Colour(0xFF475569));
 }
 
 void PasteLyricsOverlay::openAndLoadClipboard()
@@ -114,7 +148,7 @@ void PasteLyricsOverlay::updateLivePreviewSummary()
     const auto raw = inputEditor.getText();
     if (raw.trim().isEmpty())
     {
-        previewStatsLabel.setText(juce::String::fromUTF8("等待粘贴文本..."), juce::dontSendNotification);
+        previewStatsLabel.setText(tr(isEnglish, "等待粘贴文本...", "Waiting for text..."), juce::dontSendNotification);
         importAndTapBtn.setEnabled(false);
         importDirectBtn.setEnabled(false);
         return;
@@ -132,13 +166,26 @@ void PasteLyricsOverlay::updateLivePreviewSummary()
     }
 
     juce::String summary;
-    summary << juce::String::fromUTF8("识别 ") << doc.lines.size() << juce::String::fromUTF8(" 句");
-    if (sectionCount > 0)
-        summary << juce::String::fromUTF8(" · ") << sectionCount << juce::String::fromUTF8(" 段落");
-    if (groupCount > 0)
-        summary << juce::String::fromUTF8(" · ") << groupCount << juce::String::fromUTF8(" 角色标记");
-    if (doc.hasAnyTimedLine())
-        summary << juce::String::fromUTF8("（已含时间轴）");
+    if (isEnglish)
+    {
+        summary << doc.lines.size() << " lines";
+        if (sectionCount > 0)
+            summary << " · " << sectionCount << " sec";
+        if (groupCount > 0)
+            summary << " · " << groupCount << " roles";
+        if (doc.hasAnyTimedLine())
+            summary << " (Timed)";
+    }
+    else
+    {
+        summary << juce::String::fromUTF8("识别 ") << doc.lines.size() << juce::String::fromUTF8(" 句");
+        if (sectionCount > 0)
+            summary << juce::String::fromUTF8(" · ") << sectionCount << juce::String::fromUTF8(" 段落");
+        if (groupCount > 0)
+            summary << juce::String::fromUTF8(" · ") << groupCount << juce::String::fromUTF8(" 角色标记");
+        if (doc.hasAnyTimedLine())
+            summary << juce::String::fromUTF8("（已含时间轴）");
+    }
 
     previewStatsLabel.setText(summary, juce::dontSendNotification);
     const bool hasLines = !doc.lines.empty();

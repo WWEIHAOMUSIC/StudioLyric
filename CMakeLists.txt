@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(StudioLyric VERSION 2.2.1 LANGUAGES C CXX)
+project(StudioLyric VERSION 2.3.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -63,6 +63,7 @@ target_sources(StudioLyric
         Source/PluginEditor.cpp
         Source/Model/LrcParser.h
         Source/Model/LrcParser.cpp
+        Source/Model/Localization.h
         Source/Model/AppearanceSettings.h
         Source/Network/QrCodeGenerator.h
         Source/Network/QrCodeGenerator.cpp
